@@ -942,7 +942,35 @@ async function startServer(): Promise<void> {
     if (q) {
       const terms = q.split(/\s+/).filter(Boolean);
       results = results.filter((r) => {
-        const hay = `${r.referenceNo} ${r.year} ${r.brand} ${r.model} ${r.vehicleType} ${r.customerName} ${r.customerPhone} ${r.city} ${r.saleDate} ${r.amount} ${r.notes}`.toLowerCase();
+        const hay = [
+          r.referenceNo,
+          r.year,
+          r.brand,
+          r.model,
+          r.vehicleType,
+          r.customerName,
+          r.customerPhone,
+          r.buyerName,
+          r.buyerFatherName,
+          r.buyerAddress,
+          r.buyerPhone,
+          r.buyerLandmark,
+          r.sellerName,
+          r.sellerFatherName,
+          r.sellerAddress,
+          r.sellerPhone,
+          r.sellerLandmark,
+          r.vehiclePrice,
+          r.soldPrice,
+          r.netProfit,
+          r.city,
+          r.saleDate,
+          r.amount,
+          r.notes,
+        ]
+          .filter((v) => v !== undefined && v !== null && v !== '')
+          .join(' ')
+          .toLowerCase();
         return terms.every((t) => hay.includes(t));
       });
     }
@@ -960,11 +988,34 @@ async function startServer(): Promise<void> {
     const brand = sanitizeText(body.brand, 60);
     const model = sanitizeText(body.model, 80);
     const year = Number(body.year);
-    const customerName = sanitizeText(body.customerName, 80);
-    const customerPhone = sanitizeText(body.customerPhone, 24);
+
+    const buyerName = sanitizeText(body.buyerName, 80) || sanitizeText(body.customerName, 80);
+    const buyerFatherName = sanitizeText(body.buyerFatherName, 80);
+    const buyerAddress = sanitizeText(body.buyerAddress, 240);
+    const buyerPhone = sanitizeText(body.buyerPhone, 24) || sanitizeText(body.customerPhone, 24);
+    const buyerLandmark = sanitizeText(body.buyerLandmark, 120);
+
+    const sellerName = sanitizeText(body.sellerName, 80);
+    const sellerFatherName = sanitizeText(body.sellerFatherName, 80);
+    const sellerAddress = sanitizeText(body.sellerAddress, 240);
+    const sellerPhone = sanitizeText(body.sellerPhone, 24);
+    const sellerLandmark = sanitizeText(body.sellerLandmark, 120);
+
+    const customerName = buyerName || sellerName;
+    const customerPhone = buyerPhone || sellerPhone;
+
     const city = sanitizeText(body.city, 60);
     const saleDate = sanitizeText(body.saleDate, 20) || new Date().toISOString().slice(0, 10);
-    const amount = Number(body.amount);
+
+    const rawVehiclePrice =
+      body.vehiclePrice !== undefined && body.vehiclePrice !== ''
+        ? Number(body.vehiclePrice)
+        : Number(body.amount ?? 0);
+    const rawSoldPrice =
+      body.soldPrice !== undefined && body.soldPrice !== ''
+        ? Number(body.soldPrice)
+        : Number(body.amount ?? 0);
+
     const notes = sanitizeText(body.notes, 1500);
     const photos = sanitizePhotos(body.photos);
 
@@ -989,13 +1040,22 @@ async function startServer(): Promise<void> {
       return;
     }
     if (customerName.length < 2) {
-      res.status(400).json({ error: 'Please enter the customer or owner name.' });
+      res.status(400).json({ error: 'Please enter Buyer Name or Seller Name.' });
       return;
     }
-    if (!Number.isFinite(amount) || amount < 0 || amount > 100000000) {
-      res.status(400).json({ error: 'Please enter a valid amount in ₹.' });
+    if (!Number.isFinite(rawVehiclePrice) || rawVehiclePrice < 0 || rawVehiclePrice > 100000000) {
+      res.status(400).json({ error: 'Please enter a valid Vehicle Price in ₹.' });
       return;
     }
+    if (!Number.isFinite(rawSoldPrice) || rawSoldPrice < 0 || rawSoldPrice > 100000000) {
+      res.status(400).json({ error: 'Please enter a valid Vehicle Sold On Price in ₹.' });
+      return;
+    }
+
+    const vehiclePrice = Math.round(rawVehiclePrice);
+    const soldPrice = Math.round(rawSoldPrice);
+    const netProfit = soldPrice - vehiclePrice;
+    const amount = soldPrice > 0 ? soldPrice : vehiclePrice;
 
     const db = loadDb();
     const now = new Date().toISOString();
@@ -1009,9 +1069,22 @@ async function startServer(): Promise<void> {
       year,
       customerName,
       customerPhone,
+      buyerName,
+      buyerFatherName,
+      buyerAddress,
+      buyerPhone,
+      buyerLandmark,
+      sellerName,
+      sellerFatherName,
+      sellerAddress,
+      sellerPhone,
+      sellerLandmark,
+      vehiclePrice,
+      soldPrice,
+      netProfit,
       city: city || user.city,
       saleDate,
-      amount: Math.round(amount),
+      amount,
       notes,
       photos,
       ownerId: user.id,
@@ -1050,11 +1123,29 @@ async function startServer(): Promise<void> {
       const brand = sanitizeText(row.brand, 60);
       const model = sanitizeText(row.model, 80);
       const year = Number(row.year);
-      const customerName = sanitizeText(row.customerName, 80);
-      const customerPhone = sanitizeText(row.customerPhone, 24);
+
+      const buyerName = sanitizeText(row.buyerName, 80) || sanitizeText(row.customerName, 80);
+      const buyerFatherName = sanitizeText(row.buyerFatherName, 80);
+      const buyerAddress = sanitizeText(row.buyerAddress, 240);
+      const buyerPhone = sanitizeText(row.buyerPhone, 24) || sanitizeText(row.customerPhone, 24);
+      const buyerLandmark = sanitizeText(row.buyerLandmark, 120);
+
+      const sellerName = sanitizeText(row.sellerName, 80);
+      const sellerFatherName = sanitizeText(row.sellerFatherName, 80);
+      const sellerAddress = sanitizeText(row.sellerAddress, 240);
+      const sellerPhone = sanitizeText(row.sellerPhone, 24);
+      const sellerLandmark = sanitizeText(row.sellerLandmark, 120);
+
+      const customerName = buyerName || sellerName;
+      const customerPhone = buyerPhone || sellerPhone;
+
       const city = sanitizeText(row.city, 60) || user.city;
       const saleDate = sanitizeText(row.saleDate, 20) || now.slice(0, 10);
-      const amount = Number(row.amount);
+
+      const rawVehiclePrice =
+        row.vehiclePrice !== undefined ? Number(row.vehiclePrice) : Number(row.amount ?? 0);
+      const rawSoldPrice =
+        row.soldPrice !== undefined ? Number(row.soldPrice) : Number(row.amount ?? 0);
       const notes = sanitizeText(row.notes, 1500);
 
       if (
@@ -1067,13 +1158,21 @@ async function startServer(): Promise<void> {
         year < 1995 ||
         year > 2027 ||
         customerName.length < 2 ||
-        !Number.isFinite(amount) ||
-        amount < 0 ||
-        amount > 100000000
+        !Number.isFinite(rawVehiclePrice) ||
+        rawVehiclePrice < 0 ||
+        rawVehiclePrice > 100000000 ||
+        !Number.isFinite(rawSoldPrice) ||
+        rawSoldPrice < 0 ||
+        rawSoldPrice > 100000000
       ) {
         skippedCount += 1;
         continue;
       }
+
+      const vehiclePrice = Math.round(rawVehiclePrice);
+      const soldPrice = Math.round(rawSoldPrice);
+      const netProfit = soldPrice - vehiclePrice;
+      const amount = soldPrice > 0 ? soldPrice : vehiclePrice;
 
       const existingIdx = nextRecords.findIndex(
         (r) =>
@@ -1092,9 +1191,22 @@ async function startServer(): Promise<void> {
           year,
           customerName,
           customerPhone,
+          buyerName,
+          buyerFatherName,
+          buyerAddress,
+          buyerPhone,
+          buyerLandmark,
+          sellerName,
+          sellerFatherName,
+          sellerAddress,
+          sellerPhone,
+          sellerLandmark,
+          vehiclePrice,
+          soldPrice,
+          netProfit,
           city,
           saleDate,
-          amount: Math.round(amount),
+          amount,
           notes,
           updatedAt: now,
         };
@@ -1112,9 +1224,22 @@ async function startServer(): Promise<void> {
         year,
         customerName,
         customerPhone,
+        buyerName,
+        buyerFatherName,
+        buyerAddress,
+        buyerPhone,
+        buyerLandmark,
+        sellerName,
+        sellerFatherName,
+        sellerAddress,
+        sellerPhone,
+        sellerLandmark,
+        vehiclePrice,
+        soldPrice,
+        netProfit,
         city,
         saleDate,
-        amount: Math.round(amount),
+        amount,
         notes,
         photos: [],
         ownerId: user.id,
@@ -1185,25 +1310,76 @@ async function startServer(): Promise<void> {
       const year = Number(body.year);
       if (Number.isInteger(year) && year >= 1995 && year <= 2027) updated.year = year;
     }
+
+    if (body.buyerName !== undefined) updated.buyerName = sanitizeText(body.buyerName, 80);
+    if (body.buyerFatherName !== undefined) updated.buyerFatherName = sanitizeText(body.buyerFatherName, 80);
+    if (body.buyerAddress !== undefined) updated.buyerAddress = sanitizeText(body.buyerAddress, 240);
+    if (body.buyerPhone !== undefined) updated.buyerPhone = sanitizeText(body.buyerPhone, 24);
+    if (body.buyerLandmark !== undefined) updated.buyerLandmark = sanitizeText(body.buyerLandmark, 120);
+
+    if (body.sellerName !== undefined) updated.sellerName = sanitizeText(body.sellerName, 80);
+    if (body.sellerFatherName !== undefined) updated.sellerFatherName = sanitizeText(body.sellerFatherName, 80);
+    if (body.sellerAddress !== undefined) updated.sellerAddress = sanitizeText(body.sellerAddress, 240);
+    if (body.sellerPhone !== undefined) updated.sellerPhone = sanitizeText(body.sellerPhone, 24);
+    if (body.sellerLandmark !== undefined) updated.sellerLandmark = sanitizeText(body.sellerLandmark, 120);
+
     if (body.customerName !== undefined) {
       const customerName = sanitizeText(body.customerName, 80);
       if (customerName.length >= 2) updated.customerName = customerName;
+    } else if (body.buyerName !== undefined || body.sellerName !== undefined) {
+      const resolvedName = updated.buyerName || updated.sellerName || updated.customerName;
+      if (resolvedName.length >= 2) updated.customerName = resolvedName;
     }
+
     if (body.customerPhone !== undefined) {
       updated.customerPhone = sanitizeText(body.customerPhone, 24);
+    } else if (body.buyerPhone !== undefined || body.sellerPhone !== undefined) {
+      updated.customerPhone = updated.buyerPhone || updated.sellerPhone || updated.customerPhone;
     }
+
+    if (!updated.customerName || updated.customerName.length < 2) {
+      res.status(400).json({ error: 'Please enter Buyer Name or Seller Name.' });
+      return;
+    }
+
     if (body.city !== undefined) {
       updated.city = sanitizeText(body.city, 60);
     }
     if (body.saleDate !== undefined) {
       updated.saleDate = sanitizeText(body.saleDate, 20);
     }
-    if (body.amount !== undefined) {
+
+    if (body.vehiclePrice !== undefined) {
+      const vehiclePrice = Number(body.vehiclePrice);
+      if (!Number.isFinite(vehiclePrice) || vehiclePrice < 0 || vehiclePrice > 100000000) {
+        res.status(400).json({ error: 'Please enter a valid Vehicle Price in ₹.' });
+        return;
+      }
+      updated.vehiclePrice = Math.round(vehiclePrice);
+    }
+    if (body.soldPrice !== undefined) {
+      const soldPrice = Number(body.soldPrice);
+      if (!Number.isFinite(soldPrice) || soldPrice < 0 || soldPrice > 100000000) {
+        res.status(400).json({ error: 'Please enter a valid Vehicle Sold On Price in ₹.' });
+        return;
+      }
+      updated.soldPrice = Math.round(soldPrice);
+    }
+    if (body.amount !== undefined && body.soldPrice === undefined && body.vehiclePrice === undefined) {
       const amount = Number(body.amount);
       if (Number.isFinite(amount) && amount >= 0 && amount <= 100000000) {
         updated.amount = Math.round(amount);
+        updated.soldPrice = Math.round(amount);
       }
     }
+
+    const finalVehiclePrice = updated.vehiclePrice ?? updated.amount ?? 0;
+    const finalSoldPrice = updated.soldPrice ?? updated.amount ?? 0;
+    updated.vehiclePrice = finalVehiclePrice;
+    updated.soldPrice = finalSoldPrice;
+    updated.netProfit = finalSoldPrice - finalVehiclePrice;
+    updated.amount = finalSoldPrice > 0 ? finalSoldPrice : finalVehiclePrice;
+
     if (body.notes !== undefined) {
       updated.notes = sanitizeText(body.notes, 1500);
     }

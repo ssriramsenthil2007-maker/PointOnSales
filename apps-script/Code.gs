@@ -21,6 +21,19 @@ var SHEETS_CONFIG = {
     'year',
     'customerName',
     'customerPhone',
+    'buyerName',
+    'buyerFatherName',
+    'buyerAddress',
+    'buyerPhone',
+    'buyerLandmark',
+    'sellerName',
+    'sellerFatherName',
+    'sellerAddress',
+    'sellerPhone',
+    'sellerLandmark',
+    'vehiclePrice',
+    'soldPrice',
+    'netProfit',
     'city',
     'saleDate',
     'amount',
@@ -111,8 +124,18 @@ function readSheetObjects_(ss, name, headers) {
         } catch (err) {
           obj.photos = [];
         }
-      } else if (key === 'year' || key === 'amount' || key === 'kmDriven' || key === 'price' || key === 'views' || key === 'inquiriesCount') {
-        obj[key] = Number(val) || 0;
+      } else if (
+        key === 'year' ||
+        key === 'amount' ||
+        key === 'vehiclePrice' ||
+        key === 'soldPrice' ||
+        key === 'netProfit' ||
+        key === 'kmDriven' ||
+        key === 'price' ||
+        key === 'views' ||
+        key === 'inquiriesCount'
+      ) {
+        obj[key] = val === '' || val === null || val === undefined ? undefined : Number(val) || 0;
       } else if (key === 'verified') {
         obj[key] = val === true || String(val).toLowerCase() === 'true';
       } else if (val instanceof Date) {

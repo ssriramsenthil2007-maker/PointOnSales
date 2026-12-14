@@ -101,6 +101,19 @@ function createSeedRecords(now: string): StoredRecord[] {
       year: 2022,
       customerName: 'N. SENTHIL KUMAR',
       customerPhone: '9841530747',
+      buyerName: 'N. SENTHIL KUMAR',
+      buyerFatherName: 'Natarajan',
+      buyerAddress: '42, Anna Salai, T. Nagar, Chennai - 600017',
+      buyerPhone: '9841530747',
+      buyerLandmark: 'Near Panagal Park',
+      sellerName: 'Rohan Kulkarni',
+      sellerFatherName: 'Prakash Kulkarni',
+      sellerAddress: '18, 12th Main Road, Indiranagar, Bengaluru - 560038',
+      sellerPhone: '9845072319',
+      sellerLandmark: 'Near CMH Hospital',
+      vehiclePrice: 1140000,
+      soldPrice: 1260000,
+      netProfit: 120000,
       city: 'Chennai',
       saleDate: '2026-11-28',
       amount: 1260000,
@@ -120,6 +133,19 @@ function createSeedRecords(now: string): StoredRecord[] {
       year: 2023,
       customerName: 'Suresh Menon',
       customerPhone: '9845072319',
+      buyerName: 'Suresh Menon',
+      buyerFatherName: 'Raghavan Menon',
+      buyerAddress: '14, MG Road, Indiranagar, Bengaluru - 560001',
+      buyerPhone: '9845072319',
+      buyerLandmark: 'Opposite Trinity Metro Station',
+      sellerName: 'Karthik Subramanian',
+      sellerFatherName: 'Subramanian V',
+      sellerAddress: '9, 2nd Cross, Adyar, Chennai - 600020',
+      sellerPhone: '9840177819',
+      sellerLandmark: 'Near Adyar Signal',
+      vehiclePrice: 152000,
+      soldPrice: 175000,
+      netProfit: 23000,
       city: 'Bengaluru',
       saleDate: '2026-12-04',
       amount: 175000,
@@ -139,6 +165,19 @@ function createSeedRecords(now: string): StoredRecord[] {
       year: 2021,
       customerName: 'Ananya Deshmukh',
       customerPhone: '9820451920',
+      buyerName: 'Ananya Deshmukh',
+      buyerFatherName: 'Milind Deshmukh',
+      buyerAddress: '204, Lokhandwala Complex, Andheri West, Mumbai - 400053',
+      buyerPhone: '9820451920',
+      buyerLandmark: 'Near Infinity Mall',
+      sellerName: 'Vikram Reddy',
+      sellerFatherName: 'Srinivas Reddy',
+      sellerAddress: '77, Jubilee Hills Road No. 10, Hyderabad - 500033',
+      sellerPhone: '9849061204',
+      sellerLandmark: 'Near Madhapur Metro',
+      vehiclePrice: 590000,
+      soldPrice: 645000,
+      netProfit: 55000,
       city: 'Mumbai',
       saleDate: '2026-12-06',
       amount: 645000,
@@ -149,6 +188,55 @@ function createSeedRecords(now: string): StoredRecord[] {
       updatedAt: now,
     },
   ];
+}
+
+export function normalizeStoredRecord(rec: StoredRecord): StoredRecord {
+  const seedMap = new Map(createSeedRecords(rec.updatedAt || new Date().toISOString()).map((s) => [s.id, s]));
+  const seed = seedMap.get(rec.id);
+  const isLegacySeed = Boolean(
+    seed &&
+      rec.vehiclePrice === undefined &&
+      rec.soldPrice === undefined &&
+      !rec.buyerFatherName &&
+      !rec.sellerName
+  );
+
+  const rawVehiclePrice = isLegacySeed ? seed!.vehiclePrice : rec.vehiclePrice;
+  const rawSoldPrice = isLegacySeed ? seed!.soldPrice : rec.soldPrice;
+
+  const fallbackAmount = Math.round(Number(rec.amount) || 0);
+  const vehiclePrice =
+    rawVehiclePrice !== undefined && rawVehiclePrice !== null && Number.isFinite(Number(rawVehiclePrice))
+      ? Math.round(Number(rawVehiclePrice))
+      : fallbackAmount;
+  const soldPrice =
+    rawSoldPrice !== undefined && rawSoldPrice !== null && Number.isFinite(Number(rawSoldPrice))
+      ? Math.round(Number(rawSoldPrice))
+      : fallbackAmount;
+  const netProfit = soldPrice - vehiclePrice;
+
+  const buyerName = rec.buyerName || (isLegacySeed ? seed!.buyerName : '') || rec.customerName || '';
+  const buyerPhone = rec.buyerPhone || (isLegacySeed ? seed!.buyerPhone : '') || rec.customerPhone || '';
+
+  return {
+    ...rec,
+    customerName: rec.customerName || buyerName || rec.sellerName || '',
+    customerPhone: rec.customerPhone || buyerPhone || rec.sellerPhone || '',
+    buyerName,
+    buyerFatherName: rec.buyerFatherName || (isLegacySeed ? seed!.buyerFatherName : '') || '',
+    buyerAddress: rec.buyerAddress || (isLegacySeed ? seed!.buyerAddress : '') || '',
+    buyerPhone,
+    buyerLandmark: rec.buyerLandmark || (isLegacySeed ? seed!.buyerLandmark : '') || '',
+    sellerName: rec.sellerName || (isLegacySeed ? seed!.sellerName : '') || '',
+    sellerFatherName: rec.sellerFatherName || (isLegacySeed ? seed!.sellerFatherName : '') || '',
+    sellerAddress: rec.sellerAddress || (isLegacySeed ? seed!.sellerAddress : '') || '',
+    sellerPhone: rec.sellerPhone || (isLegacySeed ? seed!.sellerPhone : '') || '',
+    sellerLandmark: rec.sellerLandmark || (isLegacySeed ? seed!.sellerLandmark : '') || '',
+    vehiclePrice,
+    soldPrice,
+    netProfit,
+    amount: fallbackAmount || soldPrice || vehiclePrice,
+  };
 }
 
 function createInitialDb(): DatabaseSchema {
@@ -372,13 +460,14 @@ export function loadDb(): DatabaseSchema {
       const raw = fs.readFileSync(DB_FILE, 'utf8');
       const parsed = JSON.parse(raw) as Partial<DatabaseSchema>;
       if (Array.isArray(parsed.users) && Array.isArray(parsed.listings)) {
+        const rawRecords = Array.isArray(parsed.records)
+          ? parsed.records
+          : createSeedRecords(new Date().toISOString());
         cachedDb = {
           users: parsed.users,
           listings: parsed.listings,
           inquiries: Array.isArray(parsed.inquiries) ? parsed.inquiries : [],
-          records: Array.isArray(parsed.records)
-            ? parsed.records
-            : createSeedRecords(new Date().toISOString()),
+          records: rawRecords.map(normalizeStoredRecord),
         };
         return cachedDb;
       }
@@ -405,11 +494,12 @@ export async function initDb(): Promise<DatabaseSchema> {
       remoteDb.listings.length > 0 ||
       remoteDb.users.length > 0)
   ) {
+    const rawRecords = remoteDb.records.length > 0 ? remoteDb.records : localDb.records;
     const merged: DatabaseSchema = {
       users: remoteDb.users.length > 0 ? remoteDb.users : localDb.users,
       listings: remoteDb.listings.length > 0 ? remoteDb.listings : localDb.listings,
       inquiries: remoteDb.inquiries,
-      records: remoteDb.records.length > 0 ? remoteDb.records : localDb.records,
+      records: rawRecords.map(normalizeStoredRecord),
     };
     cachedDb = merged;
     await fsp.writeFile(DB_FILE, JSON.stringify(merged, null, 2), 'utf8');

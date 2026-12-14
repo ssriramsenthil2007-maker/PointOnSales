@@ -17,6 +17,19 @@ export interface ImportedRecordRow {
   year: number;
   customerName: string;
   customerPhone: string;
+  buyerName: string;
+  buyerFatherName: string;
+  buyerAddress: string;
+  buyerPhone: string;
+  buyerLandmark: string;
+  sellerName: string;
+  sellerFatherName: string;
+  sellerAddress: string;
+  sellerPhone: string;
+  sellerLandmark: string;
+  vehiclePrice: number;
+  soldPrice: number;
+  netProfit: number;
   city: string;
   saleDate: string;
   amount: number;
@@ -99,35 +112,61 @@ function parseFuelValue(raw: string): FuelType {
 }
 
 export function exportRecordsToExcel(records: StoredRecord[]): void {
-  const rows = records.map((rec) => ({
-    'Record Type': rec.recordType === 'sale' ? 'Past Sale' : 'Vehicle Detail',
-    'Reg / Invoice No.': rec.referenceNo,
-    Category: rec.vehicleType === '2w' ? 'Two-Wheeler' : 'Four-Wheeler',
-    Brand: rec.brand,
-    Model: rec.model,
-    Year: rec.year,
-    'Customer / Owner': rec.customerName,
-    'Contact Number': rec.customerPhone,
-    City: rec.city,
-    'Sale / Entry Date': rec.saleDate,
-    'Amount (INR)': rec.amount,
-    Notes: rec.notes,
-  }));
+  const rows = records.map((rec) => {
+    const vehiclePrice = rec.vehiclePrice ?? rec.amount ?? 0;
+    const soldPrice = rec.soldPrice ?? rec.amount ?? 0;
+    const netProfit = rec.netProfit ?? soldPrice - vehiclePrice;
+
+    return {
+      'Record Type': rec.recordType === 'sale' ? 'Past Sale' : 'Vehicle Detail',
+      'Reg / Invoice No.': rec.referenceNo,
+      Category: rec.vehicleType === '2w' ? 'Two-Wheeler' : 'Four-Wheeler',
+      Brand: rec.brand,
+      Model: rec.model,
+      Year: rec.year,
+      'Vehicle Price (INR)': vehiclePrice,
+      'Sold On Price (INR)': soldPrice,
+      'Net Profit (INR)': netProfit,
+      'Buyer Name': rec.buyerName || rec.customerName || '',
+      "Buyer Father's Name": rec.buyerFatherName || '',
+      'Buyer Phone': rec.buyerPhone || rec.customerPhone || '',
+      'Buyer Address': rec.buyerAddress || '',
+      'Buyer Landmark': rec.buyerLandmark || '',
+      'Seller Name': rec.sellerName || '',
+      "Seller Father's Name": rec.sellerFatherName || '',
+      'Seller Phone': rec.sellerPhone || '',
+      'Seller Address': rec.sellerAddress || '',
+      'Seller Landmark': rec.sellerLandmark || '',
+      City: rec.city,
+      'Sale / Entry Date': rec.saleDate,
+      Notes: rec.notes,
+    };
+  });
 
   const worksheet = XLSX.utils.json_to_sheet(rows);
   worksheet['!cols'] = [
-    { wch: 16 },
-    { wch: 22 },
     { wch: 15 },
+    { wch: 20 },
+    { wch: 14 },
     { wch: 16 },
     { wch: 18 },
     { wch: 8 },
-    { wch: 22 },
+    { wch: 18 },
+    { wch: 18 },
     { wch: 16 },
+    { wch: 22 },
+    { wch: 20 },
+    { wch: 15 },
+    { wch: 30 },
+    { wch: 22 },
+    { wch: 22 },
+    { wch: 20 },
+    { wch: 15 },
+    { wch: 30 },
+    { wch: 22 },
     { wch: 14 },
     { wch: 16 },
-    { wch: 15 },
-    { wch: 40 },
+    { wch: 36 },
   ];
 
   const workbook = XLSX.utils.book_new();
@@ -156,7 +195,9 @@ export async function parseRecordsFromExcelFile(file: File): Promise<ImportedRec
     ]).toUpperCase();
     const brand = getField(row, ['Brand', 'Make', 'Vehicle Brand']);
     const model = getField(row, ['Model', 'Model & Variant', 'Vehicle Model', 'Variant']);
-    const customerName = getField(row, [
+
+    const buyerName = getField(row, [
+      'Buyer Name',
       'Customer / Owner',
       'Customer Name',
       'Owner Name',
@@ -164,6 +205,8 @@ export async function parseRecordsFromExcelFile(file: File): Promise<ImportedRec
       'Owner',
       'Name',
     ]);
+    const sellerName = getField(row, ['Seller Name', 'Dealer Name', 'Previous Owner']);
+    const customerName = buyerName || sellerName;
 
     if (!referenceNo || !brand || !model || !customerName) {
       continue;
@@ -181,7 +224,16 @@ export async function parseRecordsFromExcelFile(file: File): Promise<ImportedRec
         ? yearRaw
         : new Date().getFullYear();
 
-    const customerPhone = getField(row, ['Contact Number', 'Phone', 'Mobile', 'Mobile Number']);
+    const buyerFatherName = getField(row, ["Buyer Father's Name", 'Buyer Father Name', 'Father Name']);
+    const buyerPhone = getField(row, ['Buyer Phone', 'Contact Number', 'Phone', 'Mobile', 'Mobile Number']);
+    const buyerAddress = getField(row, ['Buyer Address', 'Address']);
+    const buyerLandmark = getField(row, ['Buyer Landmark', 'Landmark']);
+
+    const sellerFatherName = getField(row, ["Seller Father's Name", 'Seller Father Name']);
+    const sellerPhone = getField(row, ['Seller Phone', 'Seller Mobile']);
+    const sellerAddress = getField(row, ['Seller Address']);
+    const sellerLandmark = getField(row, ['Seller Landmark']);
+
     const city = getField(row, ['City', 'Location']) || 'Chennai';
 
     const rawDateKey = Object.keys(row).find((k) =>
@@ -189,8 +241,14 @@ export async function parseRecordsFromExcelFile(file: File): Promise<ImportedRec
     );
     const saleDate = parseExcelDate(rawDateKey ? row[rawDateKey] : '');
 
-    const amountRaw = getField(row, ['Amount (INR)', 'Amount', 'Price', 'Sale Price', 'Value']);
-    const amount = parseINRInput(amountRaw);
+    const fallbackAmount = parseINRInput(getField(row, ['Amount (INR)', 'Amount', 'Price', 'Value']));
+    const vehiclePriceRaw = getField(row, ['Vehicle Price (INR)', 'Vehicle Price', 'Purchase Price', 'Cost Price']);
+    const soldPriceRaw = getField(row, ['Sold On Price (INR)', 'Vehicle Sold On Price', 'Sold Price', 'Sale Price']);
+
+    const vehiclePrice = vehiclePriceRaw ? parseINRInput(vehiclePriceRaw) : fallbackAmount;
+    const soldPrice = soldPriceRaw ? parseINRInput(soldPriceRaw) : fallbackAmount;
+    const netProfit = soldPrice - vehiclePrice;
+
     const notes = getField(row, ['Notes', 'Remarks', 'Details', 'Description']);
 
     parsed.push({
@@ -201,10 +259,23 @@ export async function parseRecordsFromExcelFile(file: File): Promise<ImportedRec
       model,
       year,
       customerName,
-      customerPhone,
+      customerPhone: buyerPhone || sellerPhone,
+      buyerName: buyerName || customerName,
+      buyerFatherName,
+      buyerAddress,
+      buyerPhone,
+      buyerLandmark,
+      sellerName,
+      sellerFatherName,
+      sellerAddress,
+      sellerPhone,
+      sellerLandmark,
+      vehiclePrice: Number.isFinite(vehiclePrice) && vehiclePrice >= 0 ? vehiclePrice : 0,
+      soldPrice: Number.isFinite(soldPrice) && soldPrice >= 0 ? soldPrice : 0,
+      netProfit,
       city,
       saleDate,
-      amount: Number.isFinite(amount) && amount >= 0 ? amount : 0,
+      amount: soldPrice > 0 ? soldPrice : vehiclePrice,
       notes,
     });
   }
