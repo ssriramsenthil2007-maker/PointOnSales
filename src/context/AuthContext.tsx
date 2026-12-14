@@ -20,6 +20,22 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+async function parseApiJson<T>(res: Response): Promise<T> {
+  const text = await res.text();
+  if (!text) {
+    return {} as T;
+  }
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new Error(
+      res.status === 404
+        ? 'Backend API not found (404). Make sure the server /api routes are deployed.'
+        : `Server returned an unexpected response (${res.status}).`
+    );
+  }
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserPublic | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -68,7 +84,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       credentials: 'include',
       body: JSON.stringify({ identifier, password }),
     });
-    const data = (await res.json()) as { user?: UserPublic; token?: string; error?: string };
+    const data = await parseApiJson<{ user?: UserPublic; token?: string; error?: string }>(res);
     if (!res.ok || !data.user) {
       throw new Error(data.error || 'Unable to sign in.');
     }
@@ -84,7 +100,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       credentials: 'include',
       body: JSON.stringify(payload),
     });
-    const data = (await res.json()) as { user?: UserPublic; token?: string; error?: string };
+    const data = await parseApiJson<{ user?: UserPublic; token?: string; error?: string }>(res);
     if (!res.ok || !data.user) {
       throw new Error(data.error || 'Unable to create account.');
     }
