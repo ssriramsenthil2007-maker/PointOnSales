@@ -1,0 +1,6 @@
+{
+  "name": "VahanBazaar",
+  "description": "Buy and sell trusted used two-wheelers and four-wheelers across India with transparent INR pricing and direct owner contact.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
