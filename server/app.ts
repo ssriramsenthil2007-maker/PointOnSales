@@ -23,7 +23,7 @@ import {
 import type { StoredUser } from './db.ts';
 import type { StoredRecord, UserPublic, VehicleInquiry, VehicleListing } from '../src/types.ts';
 
-dotenv.config();
+dotenv.config({ quiet: true });
 
 const SESSION_COOKIE_NAME = 'pos_session';
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
