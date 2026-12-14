@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppFooter } from '../components/AppFooter.tsx';
 import { AppHeader } from '../components/AppHeader.tsx';
 import { BackButton } from '../components/BackButton.tsx';
@@ -19,6 +19,8 @@ import {
   exportRecordsToExcel,
   parseRecordsFromExcelFile,
 } from '../utils/excel.ts';
+
+type RecordsViewMode = 'cards' | 'table';
 
 function readFileAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -43,13 +45,41 @@ function getRecordPricing(rec: StoredRecord) {
   return { vehiclePrice, soldPrice, netProfit };
 }
 
+function DetailRow({
+  label,
+  value,
+  mono = false,
+}: {
+  label: string;
+  value?: string;
+  mono?: boolean;
+}) {
+  return (
+    <div className="grid grid-cols-[100px_1fr] gap-gutter-sm items-baseline text-body-sm py-0.5">
+      <span className="font-body text-light-on-surface-variant">{label}</span>
+      <span
+        className={`font-body text-light-on-surface break-words ${
+          mono ? 'tabular-nums font-label' : ''
+        }`}
+      >
+        {value?.trim() ? value : '—'}
+      </span>
+    </div>
+  );
+}
+
 export function RecordsPage() {
   const { user, apiFetch } = useAuth();
   const { navigate } = useRouter();
+  const formPanelRef = useRef<HTMLElement | null>(null);
 
   const [allRecords, setAllRecords] = useState<StoredRecord[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | RecordEntryType>('all');
+  const [viewMode, setViewMode] = useState<RecordsViewMode>('cards');
+  const [showChart, setShowChart] = useState(true);
+  const [showForm, setShowForm] = useState(false);
+
   const [loading, setLoading] = useState(true);
   const [selectedRecord, setSelectedRecord] = useState<StoredRecord | null>(null);
 
@@ -192,7 +222,7 @@ export function RecordsPage() {
       .slice(0, 3);
   }, [allRecords, referenceNo, model, buyerName, sellerName, buyerPhone, sellerPhone, editingId]);
 
-  const resetForm = () => {
+  const resetForm = (closeAfter = false) => {
     setEditingId(null);
     setRecordType('sale');
     setReferenceNo('');
@@ -217,6 +247,18 @@ export function RecordsPage() {
     setNotes('');
     setPhotos([]);
     setError('');
+    if (closeAfter) {
+      setShowForm(false);
+    }
+  };
+
+  const openNewForm = () => {
+    resetForm(false);
+    setFeedback('');
+    setShowForm(true);
+    setTimeout(() => {
+      formPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 40);
   };
 
   const loadRecordIntoForm = (rec: StoredRecord) => {
@@ -247,7 +289,10 @@ export function RecordsPage() {
     setSelectedRecord(null);
     setFeedback('');
     setError('');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setShowForm(true);
+    setTimeout(() => {
+      formPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 40);
   };
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -349,7 +394,7 @@ export function RecordsPage() {
           ? `Updated record ${data.record.referenceNo}.`
           : `Saved ${data.record.referenceNo} with Buyer, Seller & Net Profit details.`
       );
-      resetForm();
+      resetForm(true);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Unable to save record.');
     } finally {
@@ -370,7 +415,7 @@ export function RecordsPage() {
       }
       setConfirmDeleteId(null);
       if (selectedRecord?.id === id) setSelectedRecord(null);
-      if (editingId === id) resetForm();
+      if (editingId === id) resetForm(true);
       await fetchRecords();
       setFeedback('Record deleted from storage.');
     } catch (err: unknown) {
@@ -446,18 +491,29 @@ export function RecordsPage() {
           <BackButton fallbackTo="/" />
         </div>
 
-        {/* Page Header */}
+        {/* Clean Top Header & Action Bar */}
         <div className="flex flex-wrap items-center justify-between gap-gutter-md mb-gutter-lg">
           <div>
             <h1 className="font-headline text-headline-lg text-light-on-surface">
               Saved Records &amp; Past Sales Storage
             </h1>
             <p className="font-body text-body-md text-light-on-surface-variant">
-              Store Buyer &amp; Seller information, Vehicle Price, Sold On Price, and track live Net Profit across every deal.
+              Organized ledger of vehicle deals, Buyer &amp; Seller information, pricing, and Net Profit.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-gutter-sm">
+            <button
+              type="button"
+              onClick={() => (showForm ? resetForm(true) : openNewForm())}
+              className="motion-btn inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs min-h-[42px] rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container"
+            >
+              <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                {showForm ? 'close' : 'add'}
+              </span>
+              <span>{showForm ? 'Close Form' : 'Add New Record'}</span>
+            </button>
+
             <button
               type="button"
               onClick={handleExcelExport}
@@ -467,7 +523,7 @@ export function RecordsPage() {
               <span className="material-symbols-outlined text-title-md text-success" aria-hidden="true">
                 download
               </span>
-              <span>Download Excel (.xlsx)</span>
+              <span>Download Excel</span>
             </button>
 
             <label
@@ -477,14 +533,14 @@ export function RecordsPage() {
                   navigate('/auth?next=%2Frecords');
                 }
               }}
-              className={`motion-btn inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs min-h-[42px] rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container cursor-pointer ${
+              className={`motion-btn inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs min-h-[42px] rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-label text-label-md hover:border-light-primary hover:text-light-primary cursor-pointer ${
                 importingExcel ? 'opacity-60 pointer-events-none' : ''
               }`}
             >
-              <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+              <span className="material-symbols-outlined text-title-md text-light-primary" aria-hidden="true">
                 upload_file
               </span>
-              <span>{importingExcel ? 'Importing...' : 'Import from Excel'}</span>
+              <span>{importingExcel ? 'Importing...' : 'Import Excel'}</span>
               <input
                 type="file"
                 accept=".xlsx,.xls,.csv"
@@ -496,33 +552,42 @@ export function RecordsPage() {
           </div>
         </div>
 
-        {/* 4-Card Summary Strip */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-gutter-md mb-gutter-xl">
-          <button
-            type="button"
-            onClick={() => setTypeFilter('all')}
-            className={`motion-box text-left bg-light-surface-container-lowest border rounded-md p-gutter-md ${
-              typeFilter === 'all' ? 'border-light-primary' : 'border-light-outline-variant hover:border-light-primary'
-            }`}
-          >
+        {/* Global Feedback / Error Banners */}
+        {error && !showForm && (
+          <div className="mb-gutter-md p-gutter-sm rounded bg-light-error-container text-light-on-error-container font-body text-body-sm">
+            {error}
+          </div>
+        )}
+        {feedback && !showForm && (
+          <div className="animate-slide-down mb-gutter-md p-gutter-sm rounded bg-success-container text-on-success-container font-body text-body-sm flex items-center gap-gutter-xs">
+            <span className="material-symbols-outlined text-body-md" aria-hidden="true">
+              check_circle
+            </span>
+            <span>{feedback}</span>
+          </div>
+        )}
+
+        {/* 4-Card KPI Summary Strip */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-gutter-md mb-gutter-lg">
+          <div className="motion-box bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md">
             <p className="font-body text-body-sm text-light-on-surface-variant">Total Stored Records</p>
             <p className="font-headline text-headline-md text-light-on-surface tabular-nums mt-1">
               {summary.total}
             </p>
-          </button>
-          <div className="motion-box text-left bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md">
+          </div>
+          <div className="motion-box bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md">
             <p className="font-body text-body-sm text-light-on-surface-variant">Total Vehicle Price</p>
             <p className="font-headline text-headline-md text-light-on-surface tabular-nums mt-1">
               {formatINR(summary.totalVehiclePrice)}
             </p>
           </div>
-          <div className="motion-box text-left bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md">
+          <div className="motion-box bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md">
             <p className="font-body text-body-sm text-light-on-surface-variant">Total Sold On Price</p>
             <p className="font-headline text-headline-md text-light-primary tabular-nums mt-1">
               {formatINR(summary.totalSoldPrice)}
             </p>
           </div>
-          <div className="motion-box text-left bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md">
+          <div className="motion-box bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md">
             <p className="font-body text-body-sm text-light-on-surface-variant">Total Net Profit</p>
             <p
               className={`font-headline text-headline-md tabular-nums mt-1 ${
@@ -534,45 +599,40 @@ export function RecordsPage() {
           </div>
         </div>
 
-        {/* Live Net Profit & Price Comparison Chart */}
-        {!loading && filteredRecords.length > 0 && (
-          <NetProfitChart records={filteredRecords} onSelectRecord={setSelectedRecord} />
-        )}
-
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-start">
-          {/* Left Column: Save / Edit Stored Record */}
-          <section className="lg:col-span-5 bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
-            <div className="flex items-start justify-between gap-gutter-sm pb-gutter-sm border-b border-light-outline-variant">
+        {/* Neat 3-Column Expandable Entry / Edit Form */}
+        {showForm && (
+          <section
+            ref={formPanelRef}
+            aria-label={editingId ? 'Edit Saved Record' : 'Add New Record'}
+            className="animate-slide-down bg-light-surface-container-lowest border border-light-primary/40 rounded-md p-gutter-lg mb-gutter-xl flex flex-col gap-gutter-md shadow-sm"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-gutter-sm pb-gutter-sm border-b border-light-outline-variant">
               <div>
                 <h2 className="font-headline text-title-lg text-light-on-surface">
-                  {editingId ? 'Edit Saved Record' : '1. Enter New Record or Past Sale'}
+                  {editingId ? `Edit Saved Record — ${referenceNo}` : 'Enter New Saved Record'}
                 </h2>
                 <p className="font-body text-body-sm text-light-on-surface-variant">
-                  {editingId
-                    ? `Currently editing ${referenceNo}`
-                    : 'Save Vehicle Details, Buyer Info, Seller Info, and Sale Profit permanently.'}
+                  Fill in Vehicle Pricing, Buyer Information, and Seller Information in the three columns below.
                 </p>
               </div>
-              {editingId && (
-                <button
-                  type="button"
-                  onClick={resetForm}
-                  className="px-gutter-sm py-1 rounded border border-light-outline-variant font-label text-label-md text-light-primary hover:border-light-primary shrink-0"
-                >
-                  Cancel Edit
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => resetForm(true)}
+                className="px-gutter-sm py-1.5 rounded border border-light-outline-variant font-label text-label-md text-light-on-surface-variant hover:border-light-primary hover:text-light-primary"
+              >
+                Cancel
+              </button>
             </div>
 
             {!user && (
-              <div className="p-gutter-md rounded bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-gutter-sm">
+              <div className="p-gutter-md rounded bg-light-surface-container-low border border-light-outline-variant flex flex-wrap items-center justify-between gap-gutter-sm">
                 <p className="font-body text-body-sm text-light-on-surface-variant">
-                  Sign in to add new records, attach photos, or update stored sales. You can search and inspect all stored records and the Net Profit chart anytime.
+                  Sign in to add new records, attach photos, or update stored sales.
                 </p>
                 <button
                   type="button"
                   onClick={() => navigate('/auth?next=%2Frecords')}
-                  className="self-start px-gutter-md py-gutter-xs min-h-[40px] rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container transition-colors"
+                  className="px-gutter-md py-gutter-xs min-h-[38px] rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container"
                 >
                   Login / Register to Save
                 </button>
@@ -585,462 +645,441 @@ export function RecordsPage() {
               </div>
             )}
 
-            {feedback && (
-              <div className="animate-slide-down p-gutter-sm rounded bg-success-container text-on-success-container font-body text-body-sm flex items-center gap-gutter-xs">
-                <span className="material-symbols-outlined text-body-md" aria-hidden="true">
-                  check_circle
-                </span>
-                <span>{feedback}</span>
-              </div>
-            )}
-
             <form onSubmit={handleSubmit} className="flex flex-col gap-gutter-md">
-              {/* Record Type */}
-              <div className="flex flex-col gap-gutter-xs">
-                <span className="font-label text-label-md text-light-on-surface">Record Type</span>
-                <div className="grid grid-cols-2 gap-gutter-sm">
-                  <button
-                    type="button"
-                    onClick={() => setRecordType('sale')}
-                    className={
-                      recordType === 'sale'
-                        ? 'motion-box min-h-[42px] px-gutter-sm py-gutter-xs rounded border-2 border-light-primary bg-light-surface-container-low text-light-primary font-label text-label-md'
-                        : 'motion-box min-h-[42px] px-gutter-sm py-gutter-xs rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface-variant font-label text-label-md'
-                    }
-                  >
-                    Past Sale
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setRecordType('vehicle_detail')}
-                    className={
-                      recordType === 'vehicle_detail'
-                        ? 'motion-box min-h-[42px] px-gutter-sm py-gutter-xs rounded border-2 border-light-primary bg-light-surface-container-low text-light-primary font-label text-label-md'
-                        : 'motion-box min-h-[42px] px-gutter-sm py-gutter-xs rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface-variant font-label text-label-md'
-                    }
-                  >
-                    Vehicle Detail
-                  </button>
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-gutter-md items-start">
+                {/* Column 1: Vehicle Details & Pricing */}
+                <div className="p-gutter-md rounded bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-gutter-sm">
+                  <div className="flex items-center justify-between gap-gutter-xs">
+                    <h3 className="font-headline text-title-md text-light-on-surface">
+                      1. Vehicle &amp; Pricing
+                    </h3>
+                    <div className="inline-flex rounded border border-light-outline-variant bg-light-surface-container-lowest p-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setRecordType('sale')}
+                        className={
+                          recordType === 'sale'
+                            ? 'px-gutter-sm py-1 rounded bg-light-primary text-light-on-primary font-label text-label-sm'
+                            : 'px-gutter-sm py-1 rounded text-light-on-surface-variant font-label text-label-sm'
+                        }
+                      >
+                        Past Sale
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRecordType('vehicle_detail')}
+                        className={
+                          recordType === 'vehicle_detail'
+                            ? 'px-gutter-sm py-1 rounded bg-light-primary text-light-on-primary font-label text-label-sm'
+                            : 'px-gutter-sm py-1 rounded text-light-on-surface-variant font-label text-label-sm'
+                        }
+                      >
+                        Detail
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-gutter-sm">
+                    <label className="flex flex-col gap-1">
+                      <span className="font-label text-label-sm text-light-on-surface">
+                        Reg / Invoice No.
+                      </span>
+                      <input
+                        type="text"
+                        required
+                        value={referenceNo}
+                        onChange={(e) => setReferenceNo(e.target.value)}
+                        placeholder="KA-03-MJ-4082"
+                        className="w-full min-h-[40px] px-gutter-sm py-1.5 rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-mono text-mono-sm uppercase focus:border-light-primary focus:outline-none"
+                      />
+                    </label>
+
+                    <label className="flex flex-col gap-1">
+                      <span className="font-label text-label-sm text-light-on-surface">Category</span>
+                      <select
+                        value={vehicleType}
+                        onChange={(e) => setVehicleType(e.target.value as VehicleType)}
+                        className="w-full min-h-[40px] px-gutter-sm py-1.5 rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:outline-none"
+                      >
+                        <option value="4w">Four-Wheeler</option>
+                        <option value="2w">Two-Wheeler</option>
+                      </select>
+                    </label>
+
+                    <label className="flex flex-col gap-1">
+                      <span className="font-label text-label-sm text-light-on-surface">Brand</span>
+                      <select
+                        required
+                        value={brand}
+                        onChange={(e) => setBrand(e.target.value)}
+                        className="w-full min-h-[40px] px-gutter-sm py-1.5 rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:outline-none"
+                      >
+                        <option value="">Select Brand</option>
+                        {BRAND_OPTIONS.map((b) => (
+                          <option key={b} value={b}>
+                            {b}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label className="flex flex-col gap-1">
+                      <span className="font-label text-label-sm text-light-on-surface">Model</span>
+                      <input
+                        type="text"
+                        required
+                        value={model}
+                        onChange={(e) => setModel(e.target.value)}
+                        placeholder="Creta SX"
+                        className="w-full min-h-[40px] px-gutter-sm py-1.5 rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:outline-none"
+                      />
+                    </label>
+
+                    <label className="flex flex-col gap-1">
+                      <span className="font-label text-label-sm text-light-on-surface">Year</span>
+                      <select
+                        required
+                        value={year}
+                        onChange={(e) => setYear(e.target.value)}
+                        className="w-full min-h-[40px] px-gutter-sm py-1.5 rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:outline-none"
+                      >
+                        {YEAR_OPTIONS.map((y) => (
+                          <option key={y} value={y}>
+                            {y}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label className="flex flex-col gap-1">
+                      <span className="font-label text-label-sm text-light-on-surface">City</span>
+                      <select
+                        value={city}
+                        onChange={(e) => setCity(e.target.value)}
+                        className="w-full min-h-[40px] px-gutter-sm py-1.5 rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:outline-none"
+                      >
+                        {CITY_OPTIONS.map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label className="flex flex-col gap-1">
+                      <span className="font-label text-label-sm text-light-on-surface">
+                        Vehicle Price (₹)
+                      </span>
+                      <input
+                        type="text"
+                        required
+                        value={vehiclePriceInput}
+                        onChange={(e) => setVehiclePriceInput(e.target.value)}
+                        placeholder="5,90,000"
+                        className="w-full min-h-[40px] px-gutter-sm py-1.5 rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md tabular-nums focus:border-light-primary focus:outline-none"
+                      />
+                    </label>
+
+                    <label className="flex flex-col gap-1">
+                      <span className="font-label text-label-sm text-light-on-surface">
+                        Sold On Price (₹)
+                      </span>
+                      <input
+                        type="text"
+                        required
+                        value={soldPriceInput}
+                        onChange={(e) => setSoldPriceInput(e.target.value)}
+                        placeholder="6,45,000"
+                        className="w-full min-h-[40px] px-gutter-sm py-1.5 rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md tabular-nums focus:border-light-primary focus:outline-none"
+                      />
+                    </label>
+
+                    <label className="flex flex-col gap-1 col-span-2">
+                      <span className="font-label text-label-sm text-light-on-surface">
+                        Sale / Entry Date
+                      </span>
+                      <input
+                        type="date"
+                        value={saleDate}
+                        onChange={(e) => setSaleDate(e.target.value)}
+                        className="w-full min-h-[40px] px-gutter-sm py-1.5 rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md tabular-nums focus:border-light-primary focus:outline-none"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="rounded bg-light-surface-container-lowest border border-light-outline-variant px-gutter-sm py-2 flex items-center justify-between">
+                    <span className="font-label text-label-sm text-light-on-surface-variant">
+                      Net Profit
+                    </span>
+                    <span
+                      className={`font-headline text-title-md tabular-nums ${
+                        liveNetProfit >= 0 ? 'text-success' : 'text-light-error'
+                      }`}
+                    >
+                      {formatSignedINR(liveNetProfit)}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Column 2: Buyer Information */}
+                <div className="p-gutter-md rounded bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-gutter-sm">
+                  <h3 className="font-headline text-title-md text-light-primary">
+                    2. Buyer Information
+                  </h3>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
+                    <label className="flex flex-col gap-1">
+                      <span className="font-label text-label-sm text-light-on-surface">
+                        Buyer Name
+                      </span>
+                      <input
+                        type="text"
+                        value={buyerName}
+                        onChange={(e) => setBuyerName(e.target.value)}
+                        placeholder="N. SENTHIL KUMAR"
+                        className="w-full min-h-[40px] px-gutter-sm py-1.5 rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:outline-none"
+                      />
+                    </label>
+
+                    <label className="flex flex-col gap-1">
+                      <span className="font-label text-label-sm text-light-on-surface">
+                        Father&apos;s Name
+                      </span>
+                      <input
+                        type="text"
+                        value={buyerFatherName}
+                        onChange={(e) => setBuyerFatherName(e.target.value)}
+                        placeholder="Natarajan"
+                        className="w-full min-h-[40px] px-gutter-sm py-1.5 rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:outline-none"
+                      />
+                    </label>
+
+                    <label className="flex flex-col gap-1">
+                      <span className="font-label text-label-sm text-light-on-surface">
+                        Phone Number
+                      </span>
+                      <input
+                        type="tel"
+                        inputMode="numeric"
+                        value={buyerPhone}
+                        onChange={(e) => setBuyerPhone(e.target.value)}
+                        placeholder="9841530747"
+                        className="w-full min-h-[40px] px-gutter-sm py-1.5 rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md tabular-nums focus:border-light-primary focus:outline-none"
+                      />
+                    </label>
+
+                    <label className="flex flex-col gap-1">
+                      <span className="font-label text-label-sm text-light-on-surface">
+                        Landmark
+                      </span>
+                      <input
+                        type="text"
+                        value={buyerLandmark}
+                        onChange={(e) => setBuyerLandmark(e.target.value)}
+                        placeholder="Near Panagal Park"
+                        className="w-full min-h-[40px] px-gutter-sm py-1.5 rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:outline-none"
+                      />
+                    </label>
+
+                    <label className="flex flex-col gap-1 sm:col-span-2">
+                      <span className="font-label text-label-sm text-light-on-surface">
+                        Buyer Address
+                      </span>
+                      <textarea
+                        rows={3}
+                        value={buyerAddress}
+                        onChange={(e) => setBuyerAddress(e.target.value)}
+                        placeholder="Door no., street, area, city, pincode..."
+                        className="w-full px-gutter-sm py-1.5 rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:outline-none"
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                {/* Column 3: Seller Information */}
+                <div className="p-gutter-md rounded bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-gutter-sm">
+                  <h3 className="font-headline text-title-md text-light-secondary">
+                    3. Seller Information
+                  </h3>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
+                    <label className="flex flex-col gap-1">
+                      <span className="font-label text-label-sm text-light-on-surface">
+                        Seller Name
+                      </span>
+                      <input
+                        type="text"
+                        value={sellerName}
+                        onChange={(e) => setSellerName(e.target.value)}
+                        placeholder="Karthik Subramanian"
+                        className="w-full min-h-[40px] px-gutter-sm py-1.5 rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:outline-none"
+                      />
+                    </label>
+
+                    <label className="flex flex-col gap-1">
+                      <span className="font-label text-label-sm text-light-on-surface">
+                        Father&apos;s Name
+                      </span>
+                      <input
+                        type="text"
+                        value={sellerFatherName}
+                        onChange={(e) => setSellerFatherName(e.target.value)}
+                        placeholder="Subramanian V"
+                        className="w-full min-h-[40px] px-gutter-sm py-1.5 rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:outline-none"
+                      />
+                    </label>
+
+                    <label className="flex flex-col gap-1">
+                      <span className="font-label text-label-sm text-light-on-surface">
+                        Phone Number
+                      </span>
+                      <input
+                        type="tel"
+                        inputMode="numeric"
+                        value={sellerPhone}
+                        onChange={(e) => setSellerPhone(e.target.value)}
+                        placeholder="9840177819"
+                        className="w-full min-h-[40px] px-gutter-sm py-1.5 rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md tabular-nums focus:border-light-primary focus:outline-none"
+                      />
+                    </label>
+
+                    <label className="flex flex-col gap-1">
+                      <span className="font-label text-label-sm text-light-on-surface">
+                        Landmark
+                      </span>
+                      <input
+                        type="text"
+                        value={sellerLandmark}
+                        onChange={(e) => setSellerLandmark(e.target.value)}
+                        placeholder="Near Adyar Signal"
+                        className="w-full min-h-[40px] px-gutter-sm py-1.5 rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:outline-none"
+                      />
+                    </label>
+
+                    <label className="flex flex-col gap-1 sm:col-span-2">
+                      <span className="font-label text-label-sm text-light-on-surface">
+                        Seller Address
+                      </span>
+                      <textarea
+                        rows={3}
+                        value={sellerAddress}
+                        onChange={(e) => setSellerAddress(e.target.value)}
+                        placeholder="Door no., street, area, city, pincode..."
+                        className="w-full px-gutter-sm py-1.5 rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:outline-none"
+                      />
+                    </label>
+                  </div>
                 </div>
               </div>
 
-              {/* Section A: Vehicle Details & Pricing */}
-              <div className="p-gutter-md rounded bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-gutter-sm">
-                <h3 className="font-headline text-title-md text-light-on-surface">
-                  Vehicle Details &amp; Pricing
-                </h3>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
-                  <label className="flex flex-col gap-gutter-xs">
-                    <span className="font-label text-label-md text-light-on-surface">
-                      Reg / Invoice No.
-                    </span>
-                    <input
-                      type="text"
-                      required
-                      value={referenceNo}
-                      onChange={(e) => setReferenceNo(e.target.value)}
-                      placeholder="e.g. KA-03-MJ-4082"
-                      className="w-full min-h-[42px] px-gutter-md py-gutter-xs rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-mono text-mono-sm uppercase focus:border-light-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
-                    />
-                  </label>
-
-                  <label className="flex flex-col gap-gutter-xs">
-                    <span className="font-label text-label-md text-light-on-surface">Category</span>
-                    <select
-                      value={vehicleType}
-                      onChange={(e) => setVehicleType(e.target.value as VehicleType)}
-                      className="w-full min-h-[42px] px-gutter-md py-gutter-xs rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
-                    >
-                      <option value="4w">Four-Wheeler</option>
-                      <option value="2w">Two-Wheeler</option>
-                    </select>
-                  </label>
-
-                  <label className="flex flex-col gap-gutter-xs">
-                    <span className="font-label text-label-md text-light-on-surface">Vehicle Brand</span>
-                    <select
-                      required
-                      value={brand}
-                      onChange={(e) => setBrand(e.target.value)}
-                      className="w-full min-h-[42px] px-gutter-md py-gutter-xs rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
-                    >
-                      <option value="">Select Brand</option>
-                      {BRAND_OPTIONS.map((b) => (
-                        <option key={b} value={b}>
-                          {b}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-
-                  <label className="flex flex-col gap-gutter-xs">
-                    <span className="font-label text-label-md text-light-on-surface">
-                      Model &amp; Variant
-                    </span>
-                    <input
-                      type="text"
-                      required
-                      value={model}
-                      onChange={(e) => setModel(e.target.value)}
-                      placeholder="e.g. Creta SX"
-                      className="w-full min-h-[42px] px-gutter-md py-gutter-xs rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
-                    />
-                  </label>
-
-                  <label className="flex flex-col gap-gutter-xs">
-                    <span className="font-label text-label-md text-light-on-surface">Model Year</span>
-                    <select
-                      required
-                      value={year}
-                      onChange={(e) => setYear(e.target.value)}
-                      className="w-full min-h-[42px] px-gutter-md py-gutter-xs rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
-                    >
-                      {YEAR_OPTIONS.map((y) => (
-                        <option key={y} value={y}>
-                          {y}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-
-                  <label className="flex flex-col gap-gutter-xs">
-                    <span className="font-label text-label-md text-light-on-surface">City</span>
-                    <select
-                      value={city}
-                      onChange={(e) => setCity(e.target.value)}
-                      className="w-full min-h-[42px] px-gutter-md py-gutter-xs rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
-                    >
-                      {CITY_OPTIONS.map((c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-
-                  <label className="flex flex-col gap-gutter-xs">
-                    <span className="font-label text-label-md text-light-on-surface">
-                      Vehicle Price (₹)
-                    </span>
-                    <input
-                      type="text"
-                      required
-                      value={vehiclePriceInput}
-                      onChange={(e) => setVehiclePriceInput(e.target.value)}
-                      placeholder="e.g. 5,90,000"
-                      className="w-full min-h-[42px] px-gutter-md py-gutter-xs rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md tabular-nums focus:border-light-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
-                    />
-                  </label>
-
-                  <label className="flex flex-col gap-gutter-xs">
-                    <span className="font-label text-label-md text-light-on-surface">
-                      Vehicle Sold On Price (₹)
-                    </span>
-                    <input
-                      type="text"
-                      required
-                      value={soldPriceInput}
-                      onChange={(e) => setSoldPriceInput(e.target.value)}
-                      placeholder="e.g. 6,45,000"
-                      className="w-full min-h-[42px] px-gutter-md py-gutter-xs rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md tabular-nums focus:border-light-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
-                    />
-                  </label>
-
-                  <label className="flex flex-col gap-gutter-xs sm:col-span-2">
-                    <span className="font-label text-label-md text-light-on-surface">
-                      Sale / Entry Date
-                    </span>
-                    <input
-                      type="date"
-                      value={saleDate}
-                      onChange={(e) => setSaleDate(e.target.value)}
-                      className="w-full min-h-[42px] px-gutter-md py-gutter-xs rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md tabular-nums focus:border-light-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
-                    />
-                  </label>
-                </div>
-
-                {/* Live Net Profit Preview */}
-                <div className="rounded bg-light-surface-container-lowest border border-light-outline-variant px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-sm">
-                  <span className="font-label text-label-md text-light-on-surface-variant">
-                    Calculated Net Profit (Sold Price - Vehicle Price)
-                  </span>
-                  <span
-                    className={`font-headline text-title-md tabular-nums ${
-                      liveNetProfit >= 0 ? 'text-success' : 'text-light-error'
-                    }`}
-                  >
-                    {formatSignedINR(liveNetProfit)}
-                  </span>
-                </div>
-              </div>
-
-              {/* Section B: Buyer Information */}
-              <div className="p-gutter-md rounded bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-gutter-sm">
-                <h3 className="font-headline text-title-md text-light-on-surface">
-                  Buyer Information
-                </h3>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
-                  <label className="flex flex-col gap-gutter-xs">
-                    <span className="font-label text-label-md text-light-on-surface">
-                      Buyer Name
-                    </span>
-                    <input
-                      type="text"
-                      value={buyerName}
-                      onChange={(e) => setBuyerName(e.target.value)}
-                      placeholder="e.g. N. SENTHIL KUMAR"
-                      className="w-full min-h-[42px] px-gutter-md py-gutter-xs rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
-                    />
-                  </label>
-
-                  <label className="flex flex-col gap-gutter-xs">
-                    <span className="font-label text-label-md text-light-on-surface">
-                      Father&apos;s Name
-                    </span>
-                    <input
-                      type="text"
-                      value={buyerFatherName}
-                      onChange={(e) => setBuyerFatherName(e.target.value)}
-                      placeholder="e.g. Natarajan"
-                      className="w-full min-h-[42px] px-gutter-md py-gutter-xs rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
-                    />
-                  </label>
-
-                  <label className="flex flex-col gap-gutter-xs">
-                    <span className="font-label text-label-md text-light-on-surface">
-                      Phone Number
-                    </span>
-                    <input
-                      type="tel"
-                      inputMode="numeric"
-                      value={buyerPhone}
-                      onChange={(e) => setBuyerPhone(e.target.value)}
-                      placeholder="e.g. 9841530747"
-                      className="w-full min-h-[42px] px-gutter-md py-gutter-xs rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md tabular-nums focus:border-light-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
-                    />
-                  </label>
-
-                  <label className="flex flex-col gap-gutter-xs">
-                    <span className="font-label text-label-md text-light-on-surface">
-                      Landmark
-                    </span>
-                    <input
-                      type="text"
-                      value={buyerLandmark}
-                      onChange={(e) => setBuyerLandmark(e.target.value)}
-                      placeholder="e.g. Near Panagal Park"
-                      className="w-full min-h-[42px] px-gutter-md py-gutter-xs rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
-                    />
-                  </label>
-
-                  <label className="flex flex-col gap-gutter-xs sm:col-span-2">
-                    <span className="font-label text-label-md text-light-on-surface">
-                      Buyer Address
-                    </span>
-                    <textarea
-                      rows={2}
-                      value={buyerAddress}
-                      onChange={(e) => setBuyerAddress(e.target.value)}
-                      placeholder="Door no., street, area, city, pincode..."
-                      className="w-full px-gutter-md py-gutter-xs rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
-                    />
-                  </label>
-                </div>
-              </div>
-
-              {/* Section C: Seller Information */}
-              <div className="p-gutter-md rounded bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-gutter-sm">
-                <h3 className="font-headline text-title-md text-light-on-surface">
-                  Seller Information
-                </h3>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
-                  <label className="flex flex-col gap-gutter-xs">
-                    <span className="font-label text-label-md text-light-on-surface">
-                      Seller Name
-                    </span>
-                    <input
-                      type="text"
-                      value={sellerName}
-                      onChange={(e) => setSellerName(e.target.value)}
-                      placeholder="e.g. Karthik Subramanian"
-                      className="w-full min-h-[42px] px-gutter-md py-gutter-xs rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
-                    />
-                  </label>
-
-                  <label className="flex flex-col gap-gutter-xs">
-                    <span className="font-label text-label-md text-light-on-surface">
-                      Father&apos;s Name
-                    </span>
-                    <input
-                      type="text"
-                      value={sellerFatherName}
-                      onChange={(e) => setSellerFatherName(e.target.value)}
-                      placeholder="e.g. Subramanian V"
-                      className="w-full min-h-[42px] px-gutter-md py-gutter-xs rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
-                    />
-                  </label>
-
-                  <label className="flex flex-col gap-gutter-xs">
-                    <span className="font-label text-label-md text-light-on-surface">
-                      Phone Number
-                    </span>
-                    <input
-                      type="tel"
-                      inputMode="numeric"
-                      value={sellerPhone}
-                      onChange={(e) => setSellerPhone(e.target.value)}
-                      placeholder="e.g. 9840177819"
-                      className="w-full min-h-[42px] px-gutter-md py-gutter-xs rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md tabular-nums focus:border-light-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
-                    />
-                  </label>
-
-                  <label className="flex flex-col gap-gutter-xs">
-                    <span className="font-label text-label-md text-light-on-surface">
-                      Landmark
-                    </span>
-                    <input
-                      type="text"
-                      value={sellerLandmark}
-                      onChange={(e) => setSellerLandmark(e.target.value)}
-                      placeholder="e.g. Near Adyar Signal"
-                      className="w-full min-h-[42px] px-gutter-md py-gutter-xs rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
-                    />
-                  </label>
-
-                  <label className="flex flex-col gap-gutter-xs sm:col-span-2">
-                    <span className="font-label text-label-md text-light-on-surface">
-                      Seller Address
-                    </span>
-                    <textarea
-                      rows={2}
-                      value={sellerAddress}
-                      onChange={(e) => setSellerAddress(e.target.value)}
-                      placeholder="Door no., street, area, city, pincode..."
-                      className="w-full px-gutter-md py-gutter-xs rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
-                    />
-                  </label>
-                </div>
-              </div>
-
-              {/* Instant Recall Suggestions when typing details */}
               {typingMatches.length > 0 && (
-                <div className="animate-slide-down p-gutter-sm rounded bg-light-surface-container-low border border-light-primary/40 flex flex-col gap-gutter-xs">
-                  <p className="font-label text-label-md text-light-primary">
-                    Matching saved record found — click to open details:
-                  </p>
+                <div className="animate-slide-down p-gutter-sm rounded bg-light-surface-container-low border border-light-primary/40 flex flex-wrap items-center gap-gutter-xs">
+                  <span className="font-label text-label-sm text-light-primary mr-1">
+                    Existing match found:
+                  </span>
                   {typingMatches.map((m) => (
                     <button
                       key={m.id}
                       type="button"
                       onClick={() => loadRecordIntoForm(m)}
-                      className="text-left px-gutter-sm py-gutter-xs rounded bg-light-surface-container-lowest border border-light-outline-variant hover:border-light-primary flex items-center justify-between gap-gutter-sm"
+                      className="px-gutter-sm py-1 rounded bg-light-surface-container-lowest border border-light-outline-variant hover:border-light-primary font-body text-body-sm text-light-on-surface"
                     >
-                      <span className="font-body text-body-sm text-light-on-surface">
-                        <strong className="font-mono text-mono-sm">{m.referenceNo}</strong> • {m.year}{' '}
-                        {m.brand} {m.model} ({m.buyerName || m.customerName})
-                      </span>
-                      <span className="font-label text-label-sm text-light-primary shrink-0">
-                        Load
-                      </span>
+                      <strong className="font-mono text-mono-sm">{m.referenceNo}</strong> • {m.brand}{' '}
+                      {m.model} ({m.buyerName || m.customerName})
                     </button>
                   ))}
                 </div>
               )}
 
-              {/* Photo Attachment */}
-              <div className="flex flex-col gap-gutter-xs">
-                <span className="font-label text-label-md text-light-on-surface">
-                  Vehicle Photos (Optional)
-                </span>
-                <label className="border border-dashed border-light-outline-variant rounded-md p-gutter-md bg-light-surface-container-low flex items-center justify-center gap-gutter-sm cursor-pointer hover:border-light-primary transition-colors">
-                  <span className="material-symbols-outlined text-title-lg text-light-primary" aria-hidden="true">
-                    add_a_photo
-                  </span>
-                  <span className="font-label text-label-md text-light-on-surface">
-                    {uploading ? 'Uploading...' : 'Attach vehicle photos (up to 4)'}
+              {/* Bottom Row: Notes, Photos & Save */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-md items-end pt-gutter-sm border-t border-light-outline-variant">
+                <label className="lg:col-span-5 flex flex-col gap-1">
+                  <span className="font-label text-label-sm text-light-on-surface">
+                    Notes / Service &amp; Payment Details
                   </span>
                   <input
-                    type="file"
-                    multiple
-                    accept="image/jpeg,image/png,image/webp"
-                    disabled={!user || uploading || photos.length >= 4}
-                    onChange={handlePhotoUpload}
-                    className="sr-only"
+                    type="text"
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    placeholder="RC transfer status, payment mode, service details..."
+                    className="w-full min-h-[42px] px-gutter-md py-gutter-xs rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:outline-none"
                   />
                 </label>
 
-                {photos.length > 0 && (
-                  <div className="grid grid-cols-4 gap-gutter-xs pt-gutter-xs">
-                    {photos.map((url, idx) => (
-                      <div
-                        key={`${url}-${idx}`}
-                        className="relative rounded overflow-hidden border border-light-outline-variant"
+                <div className="lg:col-span-4 flex flex-wrap items-center gap-gutter-sm">
+                  <label className="inline-flex items-center gap-gutter-xs px-gutter-md min-h-[42px] rounded border border-dashed border-light-outline-variant bg-light-surface-container-low cursor-pointer hover:border-light-primary font-label text-label-md text-light-on-surface">
+                    <span className="material-symbols-outlined text-title-md text-light-primary" aria-hidden="true">
+                      add_a_photo
+                    </span>
+                    <span>
+                      {uploading ? 'Uploading...' : `Photos (${photos.length}/4)`}
+                    </span>
+                    <input
+                      type="file"
+                      multiple
+                      accept="image/jpeg,image/png,image/webp"
+                      disabled={!user || uploading || photos.length >= 4}
+                      onChange={handlePhotoUpload}
+                      className="sr-only"
+                    />
+                  </label>
+
+                  {photos.map((url, idx) => (
+                    <div
+                      key={`${url}-${idx}`}
+                      className="relative w-11 h-11 rounded overflow-hidden border border-light-outline-variant shrink-0"
+                    >
+                      <VehicleImage
+                        src={url}
+                        alt={`Record photo ${idx + 1}`}
+                        type={vehicleType}
+                        className="w-full h-full object-cover"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setPhotos((prev) => prev.filter((_, i) => i !== idx))}
+                        aria-label="Remove photo"
+                        className="absolute top-0 right-0 w-4 h-4 bg-light-surface-container-lowest text-light-on-surface flex items-center justify-center border-b border-l border-light-outline-variant"
                       >
-                        <VehicleImage
-                          src={url}
-                          alt={`Record photo ${idx + 1}`}
-                          type={vehicleType}
-                          className="w-full h-16 object-cover"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setPhotos((prev) => prev.filter((_, i) => i !== idx))}
-                          aria-label="Remove photo"
-                          className="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-light-surface-container-lowest text-light-on-surface flex items-center justify-center border border-light-outline-variant"
-                        >
-                          <span className="material-symbols-outlined text-body-sm" aria-hidden="true">
-                            close
-                          </span>
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
+                        <span className="material-symbols-outlined text-[12px]" aria-hidden="true">
+                          close
+                        </span>
+                      </button>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="lg:col-span-3 flex items-center justify-end gap-gutter-sm">
+                  <button
+                    type="button"
+                    onClick={() => resetForm(true)}
+                    className="min-h-[42px] px-gutter-md rounded border border-light-outline-variant font-label text-label-md text-light-on-surface-variant hover:border-light-primary"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={!user || saving || uploading}
+                    className="flex-1 min-h-[42px] px-gutter-lg rounded bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container disabled:opacity-60"
+                  >
+                    {saving ? 'Saving...' : editingId ? 'Update Record' : 'Save Record'}
+                  </button>
+                </div>
               </div>
-
-              <label className="flex flex-col gap-gutter-xs">
-                <span className="font-label text-label-md text-light-on-surface">
-                  Notes / Service &amp; Payment Details
-                </span>
-                <textarea
-                  rows={2}
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="RC transfer status, payment mode, service details, chassis notes..."
-                  className="w-full px-gutter-md py-gutter-xs rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
-                />
-              </label>
-
-              <button
-                type="submit"
-                disabled={!user || saving || uploading}
-                className="w-full min-h-[44px] px-gutter-lg py-gutter-sm rounded bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container transition-colors duration-state-change disabled:opacity-60"
-              >
-                {saving
-                  ? 'Saving...'
-                  : editingId
-                    ? 'Update Stored Record'
-                    : 'Save to Storage'}
-              </button>
             </form>
           </section>
+        )}
 
-          {/* Right Column: Search & Access Stored Records */}
-          <section className="lg:col-span-7 flex flex-col gap-gutter-md">
-            <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
-              <div>
-                <h2 className="font-headline text-title-lg text-light-on-surface">
-                  2. Find Saved Records by Typing Details
-                </h2>
-                <p className="font-body text-body-sm text-light-on-surface-variant">
-                  Search by Buyer or Seller Name, Father&apos;s Name, Phone, Address, Landmark, Registration No., or Vehicle Model.
-                </p>
-              </div>
+        {/* Live Net Profit & Price Comparison Chart */}
+        {showChart && !loading && filteredRecords.length > 0 && (
+          <NetProfitChart records={filteredRecords} onSelectRecord={setSelectedRecord} />
+        )}
 
-              <div className="relative flex items-center">
+        {/* Full-Width Search, Filter & Neat Arrangement Toolbar */}
+        <section className="flex flex-col gap-gutter-md">
+          <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md md:p-gutter-lg flex flex-col gap-gutter-md">
+            <div className="flex flex-col md:flex-row md:items-center gap-gutter-sm">
+              <div className="relative flex-1 flex items-center">
                 <span
                   className="material-symbols-outlined absolute left-3 text-light-on-surface-variant text-title-lg pointer-events-none"
                   aria-hidden="true"
@@ -1051,170 +1090,369 @@ export function RecordsPage() {
                   type="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  aria-label="Type any detail to access stored records"
-                  placeholder="Type buyer/seller name, father's name, phone, landmark, KA-03-MJ-4082..."
-                  className="w-full min-h-[48px] pl-10 pr-gutter-md py-gutter-sm rounded bg-light-surface-container-low border border-light-outline-variant text-light-on-surface placeholder:text-light-on-surface-variant font-body text-body-md focus:border-light-primary focus:bg-light-surface-container-lowest focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
+                  aria-label="Search stored records"
+                  placeholder="Search by Buyer or Seller Name, Father's Name, Phone, Address, Landmark, Reg No., or Vehicle..."
+                  className="w-full min-h-[44px] pl-10 pr-gutter-md py-gutter-xs rounded bg-light-surface-container-low border border-light-outline-variant text-light-on-surface placeholder:text-light-on-surface-variant font-body text-body-md focus:border-light-primary focus:bg-light-surface-container-lowest focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
                 />
               </div>
 
-              {/* Quick Lookup Examples */}
-              <div className="flex flex-wrap items-center gap-gutter-xs">
-                <span className="font-body text-body-sm text-light-on-surface-variant">
-                  Quick lookup:
-                </span>
-                {['Suresh Menon', 'Karthik', 'KA-03-MJ-4082', 'Swift ZXi'].map((sample) => (
+              <div className="flex flex-wrap items-center gap-gutter-xs shrink-0">
+                <div
+                  className="inline-flex rounded border border-light-outline-variant bg-light-surface-container-low p-0.5"
+                  role="tablist"
+                  aria-label="Arrange view mode"
+                >
                   <button
-                    key={sample}
                     type="button"
-                    onClick={() => setSearchQuery(sample)}
-                    className="motion-btn px-gutter-sm py-1 rounded border border-light-outline-variant bg-light-surface-container-low font-label text-label-sm text-light-primary hover:border-light-primary"
+                    role="tab"
+                    aria-selected={viewMode === 'cards'}
+                    onClick={() => setViewMode('cards')}
+                    className={
+                      viewMode === 'cards'
+                        ? 'inline-flex items-center gap-1 px-gutter-sm py-1.5 rounded bg-light-primary text-light-on-primary font-label text-label-md'
+                        : 'inline-flex items-center gap-1 px-gutter-sm py-1.5 rounded text-light-on-surface-variant hover:text-light-on-surface font-label text-label-md'
+                    }
                   >
-                    {sample}
+                    <span className="material-symbols-outlined text-body-md" aria-hidden="true">
+                      view_agenda
+                    </span>
+                    <span>Card View</span>
                   </button>
-                ))}
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={viewMode === 'table'}
+                    onClick={() => setViewMode('table')}
+                    className={
+                      viewMode === 'table'
+                        ? 'inline-flex items-center gap-1 px-gutter-sm py-1.5 rounded bg-light-primary text-light-on-primary font-label text-label-md'
+                        : 'inline-flex items-center gap-1 px-gutter-sm py-1.5 rounded text-light-on-surface-variant hover:text-light-on-surface font-label text-label-md'
+                    }
+                  >
+                    <span className="material-symbols-outlined text-body-md" aria-hidden="true">
+                      table_rows
+                    </span>
+                    <span>Table View</span>
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setShowChart((prev) => !prev)}
+                  className="px-gutter-sm py-1.5 min-h-[38px] rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface-variant hover:border-light-primary hover:text-light-primary font-label text-label-md"
+                >
+                  {showChart ? 'Hide Chart' : 'Show Chart'}
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-gutter-sm pt-gutter-xs border-t border-light-outline-variant">
+              <div className="flex flex-wrap items-center gap-gutter-xs" role="tablist" aria-label="Record type filter">
+                {(
+                  [
+                    { key: 'all', label: `All (${summary.total})` },
+                    { key: 'sale', label: `Past Sales (${summary.salesCount})` },
+                    { key: 'vehicle_detail', label: `Vehicle Details (${summary.vehicleDetailsCount})` },
+                  ] as const
+                ).map((tab) => {
+                  const active = typeFilter === tab.key;
+                  return (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setTypeFilter(tab.key)}
+                      className={
+                        active
+                          ? 'px-gutter-md py-1.5 rounded bg-light-primary text-light-on-primary font-label text-label-md'
+                          : 'px-gutter-md py-1.5 rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface-variant hover:border-light-primary font-label text-label-md'
+                      }
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+
                 {searchQuery && (
                   <button
                     type="button"
                     onClick={() => setSearchQuery('')}
-                    className="px-gutter-sm py-1 rounded font-label text-label-sm text-light-on-surface-variant hover:text-light-primary"
+                    className="px-gutter-sm py-1.5 rounded font-label text-label-sm text-light-primary hover:underline"
                   >
                     Clear search
                   </button>
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-gutter-sm pt-gutter-xs border-t border-light-outline-variant">
-                <div className="flex flex-wrap items-center gap-gutter-xs" role="tablist" aria-label="Record type filter">
-                  {(
-                    [
-                      { key: 'all', label: `All (${summary.total})` },
-                      { key: 'sale', label: `Past Sales (${summary.salesCount})` },
-                      { key: 'vehicle_detail', label: `Vehicle Details (${summary.vehicleDetailsCount})` },
-                    ] as const
-                  ).map((tab) => {
-                    const active = typeFilter === tab.key;
-                    return (
-                      <button
-                        key={tab.key}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        onClick={() => setTypeFilter(tab.key)}
-                        className={
-                          active
-                            ? 'px-gutter-md py-gutter-xs rounded bg-light-primary text-light-on-primary font-label text-label-md'
-                            : 'px-gutter-md py-gutter-xs rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface-variant hover:border-light-primary font-label text-label-md'
-                        }
-                      >
-                        {tab.label}
-                      </button>
-                    );
-                  })}
-                </div>
+              <span className="font-body text-body-sm text-light-on-surface-variant tabular-nums">
+                Showing {filteredRecords.length} of {summary.total} saved record{summary.total === 1 ? '' : 's'}
+              </span>
+            </div>
+          </div>
 
-                <span className="font-body text-body-sm text-light-on-surface-variant tabular-nums">
-                  Showing {filteredRecords.length} record{filteredRecords.length === 1 ? '' : 's'}
-                </span>
+          {/* Records Display */}
+          {loading ? (
+            <div className="flex flex-col gap-gutter-md">
+              {[1, 2].map((n) => (
+                <div
+                  key={n}
+                  className="h-44 bg-light-surface-container-lowest border border-light-outline-variant rounded-md animate-pulse"
+                />
+              ))}
+            </div>
+          ) : filteredRecords.length === 0 ? (
+            <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-xl text-center flex flex-col items-center gap-gutter-xs">
+              <span className="material-symbols-outlined text-headline-lg text-light-on-surface-variant" aria-hidden="true">
+                search_off
+              </span>
+              <h3 className="font-headline text-title-lg text-light-on-surface">
+                {searchQuery
+                  ? `No stored records match "${searchQuery}"`
+                  : 'No saved records yet'}
+              </h3>
+              <p className="font-body text-body-md text-light-on-surface-variant">
+                {searchQuery
+                  ? 'Try another registration number, buyer name, seller name, phone, or landmark.'
+                  : 'Click "Add New Record" above to store your first vehicle sale and buyer/seller details.'}
+              </p>
+            </div>
+          ) : viewMode === 'table' ? (
+            /* Neat Structured Register Table View */
+            <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse min-w-[980px]">
+                  <thead>
+                    <tr className="bg-light-surface-container-low border-b border-light-outline-variant font-label text-label-sm uppercase tracking-wide text-light-on-surface-variant">
+                      <th className="py-3 px-gutter-md">Vehicle &amp; Reg No.</th>
+                      <th className="py-3 px-gutter-md">Buyer Information</th>
+                      <th className="py-3 px-gutter-md">Seller Information</th>
+                      <th className="py-3 px-gutter-md text-right">Vehicle Price</th>
+                      <th className="py-3 px-gutter-md text-right">Sold Price</th>
+                      <th className="py-3 px-gutter-md text-right">Net Profit</th>
+                      <th className="py-3 px-gutter-md text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-light-outline-variant">
+                    {filteredRecords.map((rec) => {
+                      const { vehiclePrice, soldPrice, netProfit } = getRecordPricing(rec);
+                      return (
+                        <tr
+                          key={rec.id}
+                          className="hover:bg-light-surface-container-low/60 align-top transition-colors"
+                        >
+                          <td className="py-3 px-gutter-md">
+                            <div className="flex flex-col gap-1">
+                              <div className="flex items-center gap-1.5">
+                                <span
+                                  className={
+                                    rec.recordType === 'sale'
+                                      ? 'px-1.5 py-0.5 rounded bg-success-container text-on-success-container font-label text-[10px]'
+                                      : 'px-1.5 py-0.5 rounded bg-light-surface-container text-light-primary font-label text-[10px]'
+                                  }
+                                >
+                                  {rec.recordType === 'sale' ? 'Sale' : 'Detail'}
+                                </span>
+                                <span className="font-mono text-mono-sm text-light-on-surface">
+                                  {rec.referenceNo}
+                                </span>
+                              </div>
+                              <p className="font-headline text-title-md text-light-on-surface">
+                                {rec.year} {rec.brand} {rec.model}
+                              </p>
+                              <p className="font-body text-body-sm text-light-on-surface-variant tabular-nums">
+                                {rec.city} • {formatIndianDate(rec.saleDate)}
+                              </p>
+                            </div>
+                          </td>
+
+                          <td className="py-3 px-gutter-md">
+                            <div className="flex flex-col gap-0.5 text-body-sm">
+                              <p className="font-label text-light-on-surface">
+                                {rec.buyerName || rec.customerName || '—'}
+                                {rec.buyerFatherName ? (
+                                  <span className="font-body text-light-on-surface-variant">
+                                    {' '}• S/o {rec.buyerFatherName}
+                                  </span>
+                                ) : null}
+                              </p>
+                              <p className="text-light-on-surface-variant tabular-nums">
+                                {rec.buyerPhone || rec.customerPhone || '—'}
+                              </p>
+                              {rec.buyerAddress && (
+                                <p className="text-light-on-surface-variant max-w-[230px]">
+                                  {rec.buyerAddress}
+                                </p>
+                              )}
+                              {rec.buyerLandmark && (
+                                <p className="text-light-on-surface-variant">
+                                  Landmark: {rec.buyerLandmark}
+                                </p>
+                              )}
+                            </div>
+                          </td>
+
+                          <td className="py-3 px-gutter-md">
+                            <div className="flex flex-col gap-0.5 text-body-sm">
+                              <p className="font-label text-light-on-surface">
+                                {rec.sellerName || '—'}
+                                {rec.sellerFatherName ? (
+                                  <span className="font-body text-light-on-surface-variant">
+                                    {' '}• S/o {rec.sellerFatherName}
+                                  </span>
+                                ) : null}
+                              </p>
+                              <p className="text-light-on-surface-variant tabular-nums">
+                                {rec.sellerPhone || '—'}
+                              </p>
+                              {rec.sellerAddress && (
+                                <p className="text-light-on-surface-variant max-w-[230px]">
+                                  {rec.sellerAddress}
+                                </p>
+                              )}
+                              {rec.sellerLandmark && (
+                                <p className="text-light-on-surface-variant">
+                                  Landmark: {rec.sellerLandmark}
+                                </p>
+                              )}
+                            </div>
+                          </td>
+
+                          <td className="py-3 px-gutter-md text-right font-label text-body-md text-light-on-surface tabular-nums whitespace-nowrap">
+                            {formatINR(vehiclePrice)}
+                          </td>
+
+                          <td className="py-3 px-gutter-md text-right font-label text-body-md text-light-primary tabular-nums whitespace-nowrap">
+                            {formatINR(soldPrice)}
+                          </td>
+
+                          <td
+                            className={`py-3 px-gutter-md text-right font-headline text-title-md tabular-nums whitespace-nowrap ${
+                              netProfit >= 0 ? 'text-success' : 'text-light-error'
+                            }`}
+                          >
+                            {formatSignedINR(netProfit)}
+                          </td>
+
+                          <td className="py-3 px-gutter-md text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => setSelectedRecord(rec)}
+                                className="px-2.5 py-1 rounded border border-light-outline-variant font-label text-label-sm text-light-on-surface hover:border-light-primary"
+                              >
+                                View
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => loadRecordIntoForm(rec)}
+                                className="px-2.5 py-1 rounded border border-light-outline-variant font-label text-label-sm text-light-primary hover:border-light-primary"
+                              >
+                                Edit
+                              </button>
+                              {user &&
+                                (confirmDeleteId === rec.id ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDelete(rec.id)}
+                                    className="px-2.5 py-1 rounded bg-light-error text-light-on-error font-label text-label-sm"
+                                  >
+                                    Confirm
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteId(rec.id)}
+                                    className="px-2.5 py-1 rounded border border-light-outline-variant font-label text-label-sm text-light-error hover:bg-light-error-container"
+                                  >
+                                    Delete
+                                  </button>
+                                ))}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
             </div>
-
-            {loading ? (
-              <div className="flex flex-col gap-gutter-md">
-                {[1, 2, 3].map((n) => (
-                  <div
-                    key={n}
-                    className="h-36 bg-light-surface-container-lowest border border-light-outline-variant rounded-md animate-pulse"
-                  />
-                ))}
-              </div>
-            ) : filteredRecords.length === 0 ? (
-              <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-xl text-center flex flex-col items-center gap-gutter-xs">
-                <span className="material-symbols-outlined text-headline-lg text-light-on-surface-variant" aria-hidden="true">
-                  search_off
-                </span>
-                <h3 className="font-headline text-title-lg text-light-on-surface">
-                  No stored records match &ldquo;{searchQuery}&rdquo;
-                </h3>
-                <p className="font-body text-body-md text-light-on-surface-variant">
-                  Try typing another registration number, buyer name, seller name, phone, or landmark.
-                </p>
-              </div>
-            ) : (
-              <div className="flex flex-col gap-gutter-md">
-                {filteredRecords.map((rec, idx) => {
-                  const { vehiclePrice, soldPrice, netProfit } = getRecordPricing(rec);
-                  return (
-                    <article
-                      key={rec.id}
-                      style={{ animationDelay: `${Math.min(idx, 6) * 45}ms` }}
-                      className="group motion-box animate-card-enter bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md md:p-gutter-lg flex flex-col gap-gutter-md hover:border-light-primary"
-                    >
-                      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-gutter-md">
-                        <div className="flex items-start gap-gutter-md min-w-0">
-                          {rec.photos[0] ? (
-                            <div className="overflow-hidden rounded shrink-0 border border-light-outline-variant">
-                              <VehicleImage
-                                src={rec.photos[0]}
-                                alt={`${rec.year} ${rec.brand} ${rec.model}`}
-                                type={rec.vehicleType}
-                                className="w-28 h-24 object-cover motion-zoom-img group-hover:scale-105"
-                              />
-                            </div>
-                          ) : (
-                            <div className="w-28 h-24 rounded bg-light-surface-container flex items-center justify-center text-light-primary shrink-0 border border-light-outline-variant">
-                              <span className="material-symbols-outlined text-headline-md" aria-hidden="true">
-                                {rec.vehicleType === '2w' ? 'two_wheeler' : 'directions_car'}
-                              </span>
-                            </div>
-                          )}
-
-                          <div className="flex flex-col gap-gutter-xs min-w-0">
-                            <div className="flex flex-wrap items-center gap-gutter-xs">
-                              <span
-                                className={
-                                  rec.recordType === 'sale'
-                                    ? 'px-gutter-sm py-0.5 rounded bg-success-container text-on-success-container font-label text-label-sm'
-                                    : 'px-gutter-sm py-0.5 rounded bg-light-surface-container text-light-primary font-label text-label-sm'
-                                }
-                              >
-                                {rec.recordType === 'sale' ? 'Past Sale' : 'Vehicle Detail'}
-                              </span>
-                              <span className="font-mono text-mono-sm text-light-on-surface bg-light-surface-container-low px-gutter-sm py-0.5 rounded border border-light-outline-variant">
-                                {rec.referenceNo}
-                              </span>
-                            </div>
-
-                            <h3 className="font-headline text-title-lg text-light-on-surface">
-                              {rec.year} {rec.brand} {rec.model}
-                            </h3>
-
-                            <p className="font-body text-body-sm text-light-on-surface-variant tabular-nums">
-                              {rec.city} • {formatIndianDate(rec.saleDate)}
-                            </p>
+          ) : (
+            /* Neat Full-Width Structured Card View */
+            <div className="flex flex-col gap-gutter-md">
+              {filteredRecords.map((rec, idx) => {
+                const { vehiclePrice, soldPrice, netProfit } = getRecordPricing(rec);
+                return (
+                  <article
+                    key={rec.id}
+                    style={{ animationDelay: `${Math.min(idx, 6) * 45}ms` }}
+                    className="group motion-box animate-card-enter bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden hover:border-light-primary"
+                  >
+                    {/* Card Header Bar: Vehicle Summary on Left, Pricing & Net Profit Strip on Right */}
+                    <div className="p-gutter-md md:px-gutter-lg bg-light-surface-container-low/70 border-b border-light-outline-variant flex flex-col lg:flex-row lg:items-center justify-between gap-gutter-md">
+                      <div className="flex items-center gap-gutter-md min-w-0">
+                        {rec.photos[0] ? (
+                          <div className="overflow-hidden rounded shrink-0 border border-light-outline-variant">
+                            <VehicleImage
+                              src={rec.photos[0]}
+                              alt={`${rec.year} ${rec.brand} ${rec.model}`}
+                              type={rec.vehicleType}
+                              className="w-20 h-16 object-cover motion-zoom-img group-hover:scale-105"
+                            />
                           </div>
+                        ) : (
+                          <div className="w-20 h-16 rounded bg-light-surface-container flex items-center justify-center text-light-primary shrink-0 border border-light-outline-variant">
+                            <span className="material-symbols-outlined text-headline-sm" aria-hidden="true">
+                              {rec.vehicleType === '2w' ? 'two_wheeler' : 'directions_car'}
+                            </span>
+                          </div>
+                        )}
+
+                        <div className="flex flex-col gap-1 min-w-0">
+                          <div className="flex flex-wrap items-center gap-gutter-xs">
+                            <span
+                              className={
+                                rec.recordType === 'sale'
+                                  ? 'px-gutter-sm py-0.5 rounded bg-success-container text-on-success-container font-label text-label-sm'
+                                  : 'px-gutter-sm py-0.5 rounded bg-light-surface-container text-light-primary font-label text-label-sm'
+                              }
+                            >
+                              {rec.recordType === 'sale' ? 'Past Sale' : 'Vehicle Detail'}
+                            </span>
+                            <span className="font-mono text-mono-sm text-light-on-surface bg-light-surface-container-lowest px-gutter-sm py-0.5 rounded border border-light-outline-variant">
+                              {rec.referenceNo}
+                            </span>
+                            <span className="font-body text-body-sm text-light-on-surface-variant tabular-nums">
+                              {rec.city} • {formatIndianDate(rec.saleDate)}
+                            </span>
+                          </div>
+
+                          <h3 className="font-headline text-title-lg text-light-on-surface">
+                            {rec.year} {rec.brand} {rec.model}
+                          </h3>
                         </div>
                       </div>
 
-                      {/* Vehicle Price, Sold On Price, and Net Profit Strip */}
-                      <div className="grid grid-cols-3 gap-gutter-sm bg-light-surface-container-low rounded p-gutter-sm border border-light-outline-variant/60">
-                        <div>
-                          <p className="font-body text-body-sm text-light-on-surface-variant">
+                      {/* Financial Strip */}
+                      <div className="grid grid-cols-3 divide-x divide-light-outline-variant bg-light-surface-container-lowest border border-light-outline-variant rounded shrink-0">
+                        <div className="px-gutter-md py-gutter-xs">
+                          <p className="font-body text-label-sm text-light-on-surface-variant">
                             Vehicle Price
                           </p>
                           <p className="font-headline text-title-md text-light-on-surface tabular-nums">
                             {formatINR(vehiclePrice)}
                           </p>
                         </div>
-                        <div>
-                          <p className="font-body text-body-sm text-light-on-surface-variant">
+                        <div className="px-gutter-md py-gutter-xs">
+                          <p className="font-body text-label-sm text-light-on-surface-variant">
                             Sold On Price
                           </p>
                           <p className="font-headline text-title-md text-light-primary tabular-nums">
                             {formatINR(soldPrice)}
                           </p>
                         </div>
-                        <div>
-                          <p className="font-body text-body-sm text-light-on-surface-variant">
+                        <div className="px-gutter-md py-gutter-xs">
+                          <p className="font-body text-label-sm text-light-on-surface-variant">
                             Net Profit
                           </p>
                           <p
@@ -1226,87 +1464,68 @@ export function RecordsPage() {
                           </p>
                         </div>
                       </div>
+                    </div>
 
-                      {/* Structured Buyer & Seller Information */}
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-sm">
-                        <div className="rounded p-gutter-sm bg-light-surface-container-low border border-light-outline-variant/60 flex flex-col gap-1">
-                          <p className="font-label text-label-sm uppercase tracking-wide text-light-primary">
-                            Buyer Information
-                          </p>
-                          <p className="font-label text-label-md text-light-on-surface">
-                            {rec.buyerName || rec.customerName || 'Not provided'}
-                            {rec.buyerFatherName ? (
-                              <span className="font-body text-body-sm text-light-on-surface-variant">
-                                {' '}• S/o {rec.buyerFatherName}
-                              </span>
-                            ) : null}
-                          </p>
-                          <p className="font-body text-body-sm text-light-on-surface-variant tabular-nums">
-                            Phone: {rec.buyerPhone || rec.customerPhone || 'Not provided'}
-                          </p>
-                          <p className="font-body text-body-sm text-light-on-surface-variant">
-                            Address: {rec.buyerAddress || 'Not provided'}
-                          </p>
-                          <p className="font-body text-body-sm text-light-on-surface-variant">
-                            Landmark: {rec.buyerLandmark || 'Not provided'}
-                          </p>
-                        </div>
-
-                        <div className="rounded p-gutter-sm bg-light-surface-container-low border border-light-outline-variant/60 flex flex-col gap-1">
-                          <p className="font-label text-label-sm uppercase tracking-wide text-light-secondary">
-                            Seller Information
-                          </p>
-                          <p className="font-label text-label-md text-light-on-surface">
-                            {rec.sellerName || 'Not provided'}
-                            {rec.sellerFatherName ? (
-                              <span className="font-body text-body-sm text-light-on-surface-variant">
-                                {' '}• S/o {rec.sellerFatherName}
-                              </span>
-                            ) : null}
-                          </p>
-                          <p className="font-body text-body-sm text-light-on-surface-variant tabular-nums">
-                            Phone: {rec.sellerPhone || 'Not provided'}
-                          </p>
-                          <p className="font-body text-body-sm text-light-on-surface-variant">
-                            Address: {rec.sellerAddress || 'Not provided'}
-                          </p>
-                          <p className="font-body text-body-sm text-light-on-surface-variant">
-                            Landmark: {rec.sellerLandmark || 'Not provided'}
-                          </p>
-                        </div>
+                    {/* Card Body: Neat Aligned 2-Column Buyer & Seller Ledger */}
+                    <div className="p-gutter-md md:px-gutter-lg grid grid-cols-1 md:grid-cols-2 gap-gutter-md">
+                      <div className="rounded p-gutter-md bg-light-surface-container-low/60 border border-light-outline-variant/70 flex flex-col gap-1">
+                        <p className="font-label text-label-sm uppercase tracking-wide text-light-primary pb-1 mb-1 border-b border-light-outline-variant/60">
+                          Buyer Information
+                        </p>
+                        <DetailRow label="Name" value={rec.buyerName || rec.customerName} />
+                        <DetailRow label="Father's Name" value={rec.buyerFatherName} />
+                        <DetailRow label="Phone" value={rec.buyerPhone || rec.customerPhone} mono />
+                        <DetailRow label="Address" value={rec.buyerAddress} />
+                        <DetailRow label="Landmark" value={rec.buyerLandmark} />
                       </div>
 
-                      {rec.notes && (
-                        <p className="font-body text-body-sm text-light-on-surface-variant">
-                          <span className="font-label text-light-on-surface">Notes: </span>
-                          {rec.notes}
+                      <div className="rounded p-gutter-md bg-light-surface-container-low/60 border border-light-outline-variant/70 flex flex-col gap-1">
+                        <p className="font-label text-label-sm uppercase tracking-wide text-light-secondary pb-1 mb-1 border-b border-light-outline-variant/60">
+                          Seller Information
                         </p>
-                      )}
+                        <DetailRow label="Name" value={rec.sellerName} />
+                        <DetailRow label="Father's Name" value={rec.sellerFatherName} />
+                        <DetailRow label="Phone" value={rec.sellerPhone} mono />
+                        <DetailRow label="Address" value={rec.sellerAddress} />
+                        <DetailRow label="Landmark" value={rec.sellerLandmark} />
+                      </div>
+                    </div>
 
-                      <footer className="pt-gutter-sm border-t border-light-outline-variant flex flex-wrap items-center justify-between gap-gutter-sm">
-                        <div className="flex flex-wrap items-center gap-gutter-xs">
-                          <button
-                            type="button"
-                            onClick={() => setSelectedRecord(rec)}
-                            className="px-gutter-md py-gutter-xs min-h-[38px] rounded border border-light-outline-variant text-light-on-surface font-label text-label-md hover:border-light-primary"
-                          >
-                            View Details
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => loadRecordIntoForm(rec)}
-                            className="px-gutter-md py-gutter-xs min-h-[38px] rounded border border-light-outline-variant text-light-primary font-label text-label-md hover:border-light-primary"
-                          >
-                            Edit Record
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => navigate(`/sell?fromRecord=${encodeURIComponent(rec.id)}`)}
-                            className="px-gutter-md py-gutter-xs min-h-[38px] rounded bg-light-surface-container-low text-light-primary font-label text-label-md hover:bg-light-surface-container"
-                          >
-                            Use in Sell Form
-                          </button>
-                        </div>
+                    {/* Card Footer: Notes & Actions */}
+                    <footer className="px-gutter-md md:px-gutter-lg py-gutter-sm border-t border-light-outline-variant bg-light-surface-container-lowest flex flex-wrap items-center justify-between gap-gutter-sm">
+                      <p className="font-body text-body-sm text-light-on-surface-variant flex-1 min-w-[220px]">
+                        {rec.notes ? (
+                          <>
+                            <span className="font-label text-light-on-surface">Notes: </span>
+                            {rec.notes}
+                          </>
+                        ) : (
+                          'No additional notes recorded.'
+                        )}
+                      </p>
+
+                      <div className="flex flex-wrap items-center gap-gutter-xs shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedRecord(rec)}
+                          className="px-gutter-md py-gutter-xs min-h-[36px] rounded border border-light-outline-variant text-light-on-surface font-label text-label-md hover:border-light-primary"
+                        >
+                          View Details
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => loadRecordIntoForm(rec)}
+                          className="px-gutter-md py-gutter-xs min-h-[36px] rounded border border-light-outline-variant text-light-primary font-label text-label-md hover:border-light-primary"
+                        >
+                          Edit Record
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/sell?fromRecord=${encodeURIComponent(rec.id)}`)}
+                          className="px-gutter-md py-gutter-xs min-h-[36px] rounded bg-light-surface-container-low text-light-primary font-label text-label-md hover:bg-light-surface-container"
+                        >
+                          Use in Sell Form
+                        </button>
 
                         {user &&
                           (confirmDeleteId === rec.id ? (
@@ -1314,14 +1533,14 @@ export function RecordsPage() {
                               <button
                                 type="button"
                                 onClick={() => handleDelete(rec.id)}
-                                className="px-gutter-sm py-gutter-xs min-h-[38px] rounded bg-light-error text-light-on-error font-label text-label-md"
+                                className="px-gutter-sm py-gutter-xs min-h-[36px] rounded bg-light-error text-light-on-error font-label text-label-md"
                               >
-                                Confirm Delete
+                                Confirm
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setConfirmDeleteId(null)}
-                                className="px-gutter-sm py-gutter-xs min-h-[38px] rounded border border-light-outline-variant text-light-on-surface-variant font-label text-label-md"
+                                className="px-gutter-sm py-gutter-xs min-h-[36px] rounded border border-light-outline-variant text-light-on-surface-variant font-label text-label-md"
                               >
                                 Cancel
                               </button>
@@ -1330,19 +1549,19 @@ export function RecordsPage() {
                             <button
                               type="button"
                               onClick={() => setConfirmDeleteId(rec.id)}
-                              className="px-gutter-sm py-gutter-xs min-h-[38px] rounded border border-light-outline-variant text-light-error font-label text-label-md hover:bg-light-error-container"
+                              className="px-gutter-sm py-gutter-xs min-h-[36px] rounded border border-light-outline-variant text-light-error font-label text-label-md hover:bg-light-error-container"
                             >
                               Delete
                             </button>
                           ))}
-                      </footer>
-                    </article>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-        </div>
+                      </div>
+                    </footer>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
       </main>
 
       {/* Full Record Details Modal */}
@@ -1423,60 +1642,33 @@ export function RecordsPage() {
 
               {/* Buyer & Seller Information */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">
-                <div className="p-gutter-md rounded bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-1.5">
-                  <h3 className="font-headline text-title-md text-light-primary">
+                <div className="p-gutter-md rounded bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-1">
+                  <h3 className="font-headline text-title-md text-light-primary pb-1 mb-1 border-b border-light-outline-variant/60">
                     Buyer Information
                   </h3>
-                  <p className="font-body text-body-sm text-light-on-surface">
-                    <span className="text-light-on-surface-variant">Name: </span>
-                    <strong className="font-label">
-                      {selectedRecord.buyerName || selectedRecord.customerName || 'Not provided'}
-                    </strong>
-                  </p>
-                  <p className="font-body text-body-sm text-light-on-surface">
-                    <span className="text-light-on-surface-variant">Father&apos;s Name: </span>
-                    {selectedRecord.buyerFatherName || 'Not provided'}
-                  </p>
-                  <p className="font-body text-body-sm text-light-on-surface tabular-nums">
-                    <span className="text-light-on-surface-variant">Phone: </span>
-                    {selectedRecord.buyerPhone || selectedRecord.customerPhone || 'Not provided'}
-                  </p>
-                  <p className="font-body text-body-sm text-light-on-surface">
-                    <span className="text-light-on-surface-variant">Address: </span>
-                    {selectedRecord.buyerAddress || 'Not provided'}
-                  </p>
-                  <p className="font-body text-body-sm text-light-on-surface">
-                    <span className="text-light-on-surface-variant">Landmark: </span>
-                    {selectedRecord.buyerLandmark || 'Not provided'}
-                  </p>
+                  <DetailRow
+                    label="Name"
+                    value={selectedRecord.buyerName || selectedRecord.customerName}
+                  />
+                  <DetailRow label="Father's Name" value={selectedRecord.buyerFatherName} />
+                  <DetailRow
+                    label="Phone"
+                    value={selectedRecord.buyerPhone || selectedRecord.customerPhone}
+                    mono
+                  />
+                  <DetailRow label="Address" value={selectedRecord.buyerAddress} />
+                  <DetailRow label="Landmark" value={selectedRecord.buyerLandmark} />
                 </div>
 
-                <div className="p-gutter-md rounded bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-1.5">
-                  <h3 className="font-headline text-title-md text-light-secondary">
+                <div className="p-gutter-md rounded bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-1">
+                  <h3 className="font-headline text-title-md text-light-secondary pb-1 mb-1 border-b border-light-outline-variant/60">
                     Seller Information
                   </h3>
-                  <p className="font-body text-body-sm text-light-on-surface">
-                    <span className="text-light-on-surface-variant">Name: </span>
-                    <strong className="font-label">
-                      {selectedRecord.sellerName || 'Not provided'}
-                    </strong>
-                  </p>
-                  <p className="font-body text-body-sm text-light-on-surface">
-                    <span className="text-light-on-surface-variant">Father&apos;s Name: </span>
-                    {selectedRecord.sellerFatherName || 'Not provided'}
-                  </p>
-                  <p className="font-body text-body-sm text-light-on-surface tabular-nums">
-                    <span className="text-light-on-surface-variant">Phone: </span>
-                    {selectedRecord.sellerPhone || 'Not provided'}
-                  </p>
-                  <p className="font-body text-body-sm text-light-on-surface">
-                    <span className="text-light-on-surface-variant">Address: </span>
-                    {selectedRecord.sellerAddress || 'Not provided'}
-                  </p>
-                  <p className="font-body text-body-sm text-light-on-surface">
-                    <span className="text-light-on-surface-variant">Landmark: </span>
-                    {selectedRecord.sellerLandmark || 'Not provided'}
-                  </p>
+                  <DetailRow label="Name" value={selectedRecord.sellerName} />
+                  <DetailRow label="Father's Name" value={selectedRecord.sellerFatherName} />
+                  <DetailRow label="Phone" value={selectedRecord.sellerPhone} mono />
+                  <DetailRow label="Address" value={selectedRecord.sellerAddress} />
+                  <DetailRow label="Landmark" value={selectedRecord.sellerLandmark} />
                 </div>
               </div>
 

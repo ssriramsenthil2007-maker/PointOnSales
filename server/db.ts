@@ -193,6 +193,15 @@ function createSeedRecords(now: string): StoredRecord[] {
 export function normalizeStoredRecord(rec: StoredRecord): StoredRecord {
   const seedMap = new Map(createSeedRecords(rec.updatedAt || new Date().toISOString()).map((s) => [s.id, s]));
   const seed = seedMap.get(rec.id);
+  const looksShifted = Boolean(
+    seed &&
+      !rec.city &&
+      (rec.sellerName === 'usr-seed-rohan' || (rec.buyerLandmark && rec.buyerLandmark.startsWith('[')))
+  );
+  if (looksShifted && seed) {
+    return seed;
+  }
+
   const isLegacySeed = Boolean(
     seed &&
       rec.vehiclePrice === undefined &&
@@ -495,14 +504,18 @@ export async function initDb(): Promise<DatabaseSchema> {
       remoteDb.users.length > 0)
   ) {
     const rawRecords = remoteDb.records.length > 0 ? remoteDb.records : localDb.records;
+    const normalizedRecords = rawRecords.map(normalizeStoredRecord);
     const merged: DatabaseSchema = {
       users: remoteDb.users.length > 0 ? remoteDb.users : localDb.users,
       listings: remoteDb.listings.length > 0 ? remoteDb.listings : localDb.listings,
       inquiries: remoteDb.inquiries,
-      records: rawRecords.map(normalizeStoredRecord),
+      records: normalizedRecords,
     };
     cachedDb = merged;
     await fsp.writeFile(DB_FILE, JSON.stringify(merged, null, 2), 'utf8');
+    if (JSON.stringify(rawRecords) !== JSON.stringify(normalizedRecords)) {
+      await syncToAppsScript(merged);
+    }
     return merged;
   }
 

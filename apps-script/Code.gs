@@ -112,11 +112,17 @@ function readSheetObjects_(ss, name, headers) {
   var lastRow = sheet.getLastRow();
   if (lastRow <= 1) return [];
 
-  var values = sheet.getRange(2, 1, lastRow - 1, headers.length).getValues();
+  var lastCol = Math.max(sheet.getLastColumn(), headers.length);
+  var sheetHeaders = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) {
+    return String(h || '').trim();
+  });
+  var values = sheet.getRange(2, 1, lastRow - 1, lastCol).getValues();
+
   return values.map(function (row) {
     var obj = {};
-    for (var i = 0; i < headers.length; i++) {
-      var key = headers[i];
+    for (var i = 0; i < sheetHeaders.length; i++) {
+      var key = sheetHeaders[i];
+      if (!key) continue;
       var val = row[i];
       if (key === 'photosJson') {
         try {

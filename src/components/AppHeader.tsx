@@ -57,7 +57,7 @@ export function AppHeader({ active }: { active?: NavSection }) {
         </nav>
 
         <div className="flex items-center gap-gutter-sm">
-          {user ? (
+          {user && (
             <div className="flex items-center gap-gutter-sm">
               <Link
                 to="/my-listings"
@@ -76,19 +76,6 @@ export function AppHeader({ active }: { active?: NavSection }) {
                 Sign out
               </button>
             </div>
-          ) : (
-            <Link
-              to="/auth"
-              className="inline-flex items-center justify-center gap-gutter-xs px-gutter-sm sm:px-gutter-md py-gutter-xs min-h-[40px] rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-primary font-label text-label-lg hover:bg-light-surface-container-low transition-colors duration-state-change shrink-0"
-            >
-              <span
-                className="material-symbols-outlined text-title-md hidden sm:inline-block"
-                aria-hidden="true"
-              >
-                person
-              </span>
-              <span>Login / Register</span>
-            </Link>
           )}
 
           <button

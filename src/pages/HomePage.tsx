@@ -3,12 +3,28 @@ import { AppFooter } from '../components/AppFooter.tsx';
 import { AppHeader } from '../components/AppHeader.tsx';
 import { VehicleCard } from '../components/VehicleCard.tsx';
 import { VehicleImage } from '../components/VehicleImage.tsx';
+import { useAuth } from '../context/AuthContext.tsx';
 import { Link, useRouter } from '../context/RouterContext.tsx';
 import type { VehicleListing } from '../types.ts';
 import { CITY_OPTIONS, HERO_VEHICLES_IMAGE } from '../utils/format.ts';
 
 export function HomePage() {
+  const { user, authReady, login, register } = useAuth();
   const { navigate } = useRouter();
+
+  // Front Login / Register state (when not signed in)
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [showPw, setShowPw] = useState(false);
+  const [loginIdentifier, setLoginIdentifier] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [fullName, setFullName] = useState('');
+  const [mobile, setMobile] = useState('');
+  const [city, setCity] = useState('');
+  const [regPassword, setRegPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [authError, setAuthError] = useState('');
+
+  // Normal Home Page state (when signed in)
   const [heroType, setHeroType] = useState<'all' | '2w' | '4w'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCity, setSelectedCity] = useState('');
@@ -16,7 +32,9 @@ export function HomePage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    if (!user) return;
     let active = true;
+    setLoading(true);
     fetch('/api/listings')
       .then((res) => (res.ok ? res.json() : { listings: [] }))
       .then((data: { listings?: VehicleListing[] }) => {
@@ -31,7 +49,38 @@ export function HomePage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [user]);
+
+  const handleFrontLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+    setSubmitting(true);
+    try {
+      await login(loginIdentifier, loginPassword);
+    } catch (err: unknown) {
+      setAuthError(err instanceof Error ? err.message : 'Unable to sign in.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleFrontRegister = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+    setSubmitting(true);
+    try {
+      await register({
+        fullName,
+        mobile,
+        city,
+        password: regPassword,
+      });
+    } catch (err: unknown) {
+      setAuthError(err instanceof Error ? err.message : 'Unable to create account.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -43,15 +92,263 @@ export function HomePage() {
     navigate(qs ? `/listings?${qs}` : '/listings');
   };
 
+  if (!authReady) {
+    return <div className="min-h-screen bg-light-surface" />;
+  }
+
+  // Separate Single Front Page with Website Overview + Login / Register before entering the Home Page
+  if (!user) {
+    return (
+      <div className="min-h-screen flex flex-col bg-light-surface text-light-on-surface">
+        <header className="bg-light-surface-container-lowest border-b border-light-outline-variant">
+          <div className="max-w-7xl mx-auto px-gutter-md md:px-gutter-lg h-16 flex items-center justify-between">
+            <div className="flex items-center gap-gutter-sm">
+              <span className="w-9 h-9 rounded bg-light-primary text-light-on-primary flex items-center justify-center">
+                <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
+                  directions_car
+                </span>
+              </span>
+              <span className="font-headline text-title-lg text-light-on-surface">
+                PointOnSales
+              </span>
+            </div>
+            <span className="font-body text-body-sm text-light-on-surface-variant hidden sm:inline">
+              Used 2W &amp; 4W Marketplace &amp; Sales Records
+            </span>
+          </div>
+        </header>
+
+        <main className="flex-1 flex items-center">
+          <div className="max-w-7xl w-full mx-auto px-gutter-md md:px-gutter-lg py-gutter-xl grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-center">
+            {/* Left Side: Animated Explanation of What PointOnSales Does */}
+            <section className="lg:col-span-7 flex flex-col gap-gutter-lg animate-stagger-fade">
+              <div className="flex flex-col gap-gutter-sm">
+                <span className="font-label text-label-md uppercase tracking-wider text-light-primary">
+                  Welcome to PointOnSales
+                </span>
+                <h1 className="font-headline text-display-lg-mobile md:text-display-lg text-light-on-surface text-balance">
+                  Used cars, two-wheelers &amp; complete sales records in one place
+                </h1>
+                <p className="font-body text-body-lg text-light-on-surface-variant text-pretty max-w-prose">
+                  Sign in or register to buy and sell vehicles, maintain Buyer &amp; Seller records, inspect live Net Profit charts, and sync everything with Excel and Google Sheets.
+                </p>
+              </div>
+
+              <div className="group animate-hero-float rounded-lg overflow-hidden border border-light-outline-variant bg-light-surface-container motion-box hover:border-light-primary shadow-sm max-w-xl">
+                <VehicleImage
+                  src={HERO_VEHICLES_IMAGE}
+                  alt="Used compact SUV and motorcycle on PointOnSales"
+                  className="w-full aspect-video object-cover motion-zoom-img group-hover:scale-105"
+                />
+              </div>
+            </section>
+
+            {/* Right Side: Front Login / Register Card */}
+            <section className="lg:col-span-5">
+              <div className="animate-card-enter bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg md:p-gutter-xl shadow-sm flex flex-col gap-gutter-lg">
+                <div
+                  role="tablist"
+                  aria-label="Authentication mode"
+                  className="grid grid-cols-2 p-gutter-xs rounded bg-light-surface-container-low border border-light-outline-variant"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={authMode === 'login'}
+                    onClick={() => {
+                      setAuthMode('login');
+                      setAuthError('');
+                    }}
+                    className={
+                      authMode === 'login'
+                        ? 'py-gutter-sm rounded bg-light-surface-container-lowest text-light-primary font-label text-label-lg transition-colors duration-state-change'
+                        : 'py-gutter-sm rounded text-light-on-surface-variant font-label text-label-lg transition-colors duration-state-change'
+                    }
+                  >
+                    Login
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={authMode === 'register'}
+                    onClick={() => {
+                      setAuthMode('register');
+                      setAuthError('');
+                    }}
+                    className={
+                      authMode === 'register'
+                        ? 'py-gutter-sm rounded bg-light-surface-container-lowest text-light-primary font-label text-label-lg transition-colors duration-state-change'
+                        : 'py-gutter-sm rounded text-light-on-surface-variant font-label text-label-lg transition-colors duration-state-change'
+                    }
+                  >
+                    Register
+                  </button>
+                </div>
+
+                {authError && (
+                  <div className="p-gutter-sm rounded bg-light-error-container text-light-on-error-container font-body text-body-sm">
+                    {authError}
+                  </div>
+                )}
+
+                {authMode === 'login' ? (
+                  <form key="front-login" onSubmit={handleFrontLogin} className="animate-slide-down flex flex-col gap-gutter-md">
+                    <div>
+                      <h2 className="font-headline text-headline-sm text-light-on-surface">
+                        Sign in to continue
+                      </h2>
+                      <p className="font-body text-body-sm text-light-on-surface-variant">
+                        Enter your mobile number or email to open the PointOnSales home page.
+                      </p>
+                    </div>
+
+                    <label className="flex flex-col gap-gutter-xs">
+                      <span className="font-label text-label-md text-light-on-surface">
+                        Mobile Number or Email
+                      </span>
+                      <input
+                        type="text"
+                        required
+                        value={loginIdentifier}
+                        onChange={(e) => setLoginIdentifier(e.target.value)}
+                        placeholder="+91 98450 72319 or you@example.in"
+                        className="w-full min-h-[44px] px-gutter-md py-gutter-sm rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
+                      />
+                    </label>
+
+                    <label className="flex flex-col gap-gutter-xs">
+                      <span className="font-label text-label-md text-light-on-surface">Password</span>
+                      <div className="relative flex items-center">
+                        <input
+                          type={showPw ? 'text' : 'password'}
+                          required
+                          autoComplete="current-password"
+                          value={loginPassword}
+                          onChange={(e) => setLoginPassword(e.target.value)}
+                          placeholder="Enter your password"
+                          className="w-full min-h-[44px] pl-gutter-md pr-11 py-gutter-sm rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
+                        />
+                        <button
+                          type="button"
+                          aria-label="Toggle password visibility"
+                          onClick={() => setShowPw((prev) => !prev)}
+                          className="absolute right-3 text-light-on-surface-variant hover:text-light-primary"
+                        >
+                          <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                            {showPw ? 'visibility_off' : 'visibility'}
+                          </span>
+                        </button>
+                      </div>
+                    </label>
+
+                    <button
+                      type="submit"
+                      disabled={submitting}
+                      className="motion-btn w-full min-h-[46px] px-gutter-lg py-gutter-sm rounded bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container disabled:opacity-60"
+                    >
+                      {submitting ? 'Signing In...' : 'Sign In'}
+                    </button>
+                  </form>
+                ) : (
+                  <form key="front-register" onSubmit={handleFrontRegister} className="animate-slide-down flex flex-col gap-gutter-md">
+                    <div>
+                      <h2 className="font-headline text-headline-sm text-light-on-surface">
+                        Create your account
+                      </h2>
+                      <p className="font-body text-body-sm text-light-on-surface-variant">
+                        Register once to list vehicles, save records, and track net profit.
+                      </p>
+                    </div>
+
+                    <label className="flex flex-col gap-gutter-xs">
+                      <span className="font-label text-label-md text-light-on-surface">Full Name</span>
+                      <input
+                        type="text"
+                        required
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                        placeholder="e.g. Aarav Mehta"
+                        className="w-full min-h-[44px] px-gutter-md py-gutter-sm rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
+                      />
+                    </label>
+
+                    <label className="flex flex-col gap-gutter-xs">
+                      <span className="font-label text-label-md text-light-on-surface">
+                        Mobile Number (+91)
+                      </span>
+                      <input
+                        type="tel"
+                        required
+                        inputMode="numeric"
+                        value={mobile}
+                        onChange={(e) => setMobile(e.target.value)}
+                        placeholder="10-digit mobile number"
+                        className="w-full min-h-[44px] px-gutter-md py-gutter-sm rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md tabular-nums focus:border-light-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
+                      />
+                    </label>
+
+                    <label className="flex flex-col gap-gutter-xs">
+                      <span className="font-label text-label-md text-light-on-surface">City</span>
+                      <select
+                        required
+                        value={city}
+                        onChange={(e) => setCity(e.target.value)}
+                        className="w-full min-h-[44px] px-gutter-md py-gutter-sm rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
+                      >
+                        <option value="">Select your city</option>
+                        {CITY_OPTIONS.map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label className="flex flex-col gap-gutter-xs">
+                      <span className="font-label text-label-md text-light-on-surface">
+                        Create Password
+                      </span>
+                      <input
+                        type="password"
+                        required
+                        minLength={8}
+                        autoComplete="new-password"
+                        value={regPassword}
+                        onChange={(e) => setRegPassword(e.target.value)}
+                        placeholder="Minimum 8 characters"
+                        className="w-full min-h-[44px] px-gutter-md py-gutter-sm rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
+                      />
+                    </label>
+
+                    <button
+                      type="submit"
+                      disabled={submitting}
+                      className="motion-btn w-full min-h-[46px] px-gutter-lg py-gutter-sm rounded bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container disabled:opacity-60"
+                    >
+                      {submitting ? 'Creating Account...' : 'Create Account'}
+                    </button>
+                  </form>
+                )}
+              </div>
+            </section>
+          </div>
+        </main>
+
+        <AppFooter marginTop={false} />
+      </div>
+    );
+  }
+
+  // Normal Home Page shown right after Login / Register
   return (
-    <div className="min-h-screen flex flex-col bg-light-surface text-light-on-surface">
+    <div className="min-h-screen flex flex-col bg-light-surface text-light-on-surface animate-page-enter">
       <AppHeader active="home" />
 
       <main className="flex-1">
         {/* Hero Section with Search */}
         <section className="bg-light-surface-container-lowest border-b border-light-outline-variant">
           <div className="max-w-7xl mx-auto px-gutter-md md:px-gutter-lg py-gutter-xl md:py-section grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-center">
-            <div className="lg:col-span-7 flex flex-col gap-gutter-lg">
+            <div className="lg:col-span-7 flex flex-col gap-gutter-lg animate-stagger-fade">
               <div className="flex flex-col gap-gutter-sm">
                 <h1 className="font-headline text-display-lg-mobile md:text-display-lg text-light-on-surface text-balance">
                   Buy &amp; sell trusted used cars and two-wheelers across India
@@ -84,8 +381,8 @@ export function HomePage() {
                         onClick={() => setHeroType(tab.key)}
                         className={
                           active
-                            ? 'px-gutter-md py-gutter-xs rounded-full bg-light-primary text-light-on-primary font-label text-label-md transition-colors duration-state-change'
-                            : 'px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface-variant hover:border-light-primary font-label text-label-md transition-colors duration-state-change'
+                            ? 'px-gutter-md py-gutter-xs rounded bg-light-primary text-light-on-primary font-label text-label-md transition-colors duration-state-change'
+                            : 'px-gutter-md py-gutter-xs rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface-variant hover:border-light-primary font-label text-label-md transition-colors duration-state-change'
                         }
                       >
                         {tab.label}
@@ -119,9 +416,9 @@ export function HomePage() {
                       className="w-full min-h-[44px] px-gutter-md py-gutter-sm rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary"
                     >
                       <option value="">All Cities in India</option>
-                      {CITY_OPTIONS.map((city) => (
-                        <option key={city} value={city}>
-                          {city}
+                      {CITY_OPTIONS.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
                         </option>
                       ))}
                     </select>
@@ -142,7 +439,7 @@ export function HomePage() {
               <Link
                 to="/listings"
                 aria-label="Browse all used cars and two-wheelers"
-                className="group block rounded-lg overflow-hidden border border-light-outline-variant bg-light-surface-container motion-box hover:border-light-primary"
+                className="group animate-hero-float block rounded-lg overflow-hidden border border-light-outline-variant bg-light-surface-container motion-box hover:border-light-primary"
               >
                 <VehicleImage
                   src={HERO_VEHICLES_IMAGE}
