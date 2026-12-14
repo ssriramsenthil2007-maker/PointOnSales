@@ -166,52 +166,71 @@ export function HomePage() {
     return (
       <div className="min-h-screen flex flex-col bg-light-surface text-light-on-surface">
         <header className="bg-light-surface-container-lowest border-b border-light-outline-variant">
-          <div className="max-w-7xl mx-auto px-gutter-md md:px-gutter-lg h-16 flex items-center justify-between">
+          <div className="max-w-6xl mx-auto px-gutter-md md:px-gutter-lg h-16 flex items-center justify-between gap-gutter-md">
             <div className="flex items-center gap-gutter-sm">
-              <span className="w-9 h-9 rounded bg-light-primary text-light-on-primary flex items-center justify-center">
+              <span className="w-9 h-9 rounded bg-light-primary text-light-on-primary flex items-center justify-center shrink-0">
                 <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
                   directions_car
                 </span>
               </span>
-              <span className="font-headline text-title-lg text-light-on-surface">
+              <span className="font-headline text-title-lg text-light-on-surface whitespace-nowrap">
                 PointOnSales
               </span>
             </div>
-            <span className="font-body text-body-sm text-light-on-surface-variant hidden sm:inline">
-              Used 2W &amp; 4W Marketplace &amp; Sales Records
+            <span className="font-body text-body-sm text-light-on-surface-variant hidden sm:inline whitespace-nowrap">
+              Verified Pre-Owned Bikes &amp; Cars
             </span>
           </div>
         </header>
 
         <main className="flex-1 flex items-center">
-          <div className="max-w-7xl w-full mx-auto px-gutter-md md:px-gutter-lg py-gutter-xl grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-center">
-            {/* Left Side: Animated Explanation of What PointOnSales Does */}
+          <div className="max-w-6xl w-full mx-auto px-gutter-md md:px-gutter-lg py-gutter-xl grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-start">
+            {/* Left Column: Clear Customer Overview & Showcase */}
             <section className="lg:col-span-7 flex flex-col gap-gutter-lg animate-stagger-fade">
               <div className="flex flex-col gap-gutter-sm">
                 <span className="font-label text-label-md uppercase tracking-wider text-light-primary">
                   Welcome to PointOnSales
                 </span>
                 <h1 className="font-headline text-display-lg-mobile md:text-display-lg text-light-on-surface text-balance">
-                  Used cars, two-wheelers &amp; complete sales records in one place
+                  Buy &amp; sell verified used bikes and cars with confidence
                 </h1>
                 <p className="font-body text-body-lg text-light-on-surface-variant text-pretty max-w-prose">
-                  Sign in or register to buy and sell vehicles, maintain Buyer &amp; Seller records, inspect live Net Profit charts, and sync everything with Excel and Google Sheets.
+                  PointOnSales is your trusted marketplace for inspected two-wheelers and four-wheelers. Sign in or register to explore available vehicles, list your own, and keep every sale record organized.
                 </p>
               </div>
 
-              <div className="group animate-hero-float rounded-lg overflow-hidden border border-light-outline-variant bg-light-surface-container motion-box hover:border-light-primary shadow-sm max-w-xl">
+              <ul className="flex flex-col gap-2.5 border-t border-b border-light-outline-variant/70 py-gutter-md">
+                <li className="flex items-center gap-gutter-sm font-body text-body-md text-light-on-surface">
+                  <span className="material-symbols-outlined text-title-md text-light-primary shrink-0" aria-hidden="true">
+                    verified
+                  </span>
+                  <span>Inspected used cars, motorcycles, and city scooters ready to view</span>
+                </li>
+                <li className="flex items-center gap-gutter-sm font-body text-body-md text-light-on-surface">
+                  <span className="material-symbols-outlined text-title-md text-light-primary shrink-0" aria-hidden="true">
+                    sell
+                  </span>
+                  <span>Direct dealer pricing with transparent vehicle history and details</span>
+                </li>
+                <li className="flex items-center gap-gutter-sm font-body text-body-md text-light-on-surface">
+                  <span className="material-symbols-outlined text-title-md text-light-primary shrink-0" aria-hidden="true">
+                    receipt_long
+                  </span>
+                  <span>Dedicated buyer, seller, and profit records built into your account</span>
+                </li>
+              </ul>
+
+              <div className="group animate-hero-float rounded-lg overflow-hidden border border-light-outline-variant bg-light-surface-container motion-box hover:border-light-primary shadow-sm w-full">
                 <VehicleImage
                   src={HERO_VEHICLES_IMAGE}
                   alt="Used compact SUV and motorcycle on PointOnSales"
                   className="w-full aspect-video object-cover motion-zoom-img group-hover:scale-105"
                 />
               </div>
-
-              <StandoutContactCard className="max-w-xl" />
             </section>
 
-            {/* Right Side: Front Login / Register Card */}
-            <section className="lg:col-span-5">
+            {/* Right Column: Aligned Login / Register + Direct Contact */}
+            <section className="lg:col-span-5 flex flex-col gap-gutter-md">
               <div className="animate-card-enter bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg md:p-gutter-xl shadow-sm flex flex-col gap-gutter-lg">
                 <div
                   role="tablist"
@@ -265,7 +284,7 @@ export function HomePage() {
                         Sign in to continue
                       </h2>
                       <p className="font-body text-body-sm text-light-on-surface-variant">
-                        Enter your mobile number or email to open the PointOnSales home page.
+                        Enter your mobile number or email to open PointOnSales.
                       </p>
                     </div>
 
@@ -323,7 +342,7 @@ export function HomePage() {
                         Create your account
                       </h2>
                       <p className="font-body text-body-sm text-light-on-surface-variant">
-                        Register once to list vehicles, save records, and track net profit.
+                        Register once to browse, list vehicles, and manage records.
                       </p>
                     </div>
 
@@ -397,6 +416,8 @@ export function HomePage() {
                   </form>
                 )}
               </div>
+
+              <StandoutContactCard className="w-full" />
             </section>
           </div>
         </main>
