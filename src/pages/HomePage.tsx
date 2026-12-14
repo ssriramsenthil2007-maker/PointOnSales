@@ -8,6 +8,71 @@ import { Link, useRouter } from '../context/RouterContext.tsx';
 import type { VehicleListing } from '../types.ts';
 import { CITY_OPTIONS, HERO_VEHICLES_IMAGE } from '../utils/format.ts';
 
+function StandoutContactCard({ className = '' }: { className?: string }) {
+  return (
+    <div
+      className={`motion-box animate-card-enter rounded-lg border border-neutral-800 bg-black shadow-lg overflow-hidden ${className}`}
+    >
+      <div className="bg-[#0B0B0D] border-b border-neutral-800 px-gutter-md py-2.5 flex items-center justify-between gap-gutter-sm">
+        <div className="flex items-center gap-gutter-xs">
+          <span
+            className="material-symbols-outlined text-title-md text-neutral-400"
+            aria-hidden="true"
+          >
+            support_agent
+          </span>
+          <span className="font-label text-label-md uppercase tracking-wider text-neutral-400 whitespace-nowrap">
+            Direct Contact &amp; Inquiries
+          </span>
+        </div>
+        <span className="font-label text-label-sm text-neutral-400 whitespace-nowrap">
+          PointOnSales
+        </span>
+      </div>
+
+      <div className="p-gutter-md flex flex-col gap-gutter-md bg-black">
+        <div className="flex items-center gap-gutter-sm">
+          <span className="w-11 h-11 rounded-md bg-neutral-900 border border-neutral-800 text-neutral-300 flex items-center justify-center shrink-0">
+            <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
+              person
+            </span>
+          </span>
+          <div className="min-w-0">
+            <p className="font-label text-label-sm uppercase tracking-wider text-neutral-400">
+              Owner / Contact
+            </p>
+            <p className="font-headline text-title-lg sm:text-headline-sm text-white tracking-tight whitespace-nowrap">
+              N.SENTHIL KUMAR
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-gutter-sm">
+          <a
+            href="tel:9841530747"
+            className="motion-btn inline-flex items-center gap-gutter-xs px-gutter-md py-2 min-h-[42px] rounded bg-neutral-900 border border-neutral-700 text-white font-label text-label-lg tabular-nums hover:bg-neutral-800 hover:border-white whitespace-nowrap"
+          >
+            <span className="material-symbols-outlined text-title-md text-white" aria-hidden="true">
+              call
+            </span>
+            <span>9841530747</span>
+          </a>
+
+          <a
+            href="mailto:senprasenthil@gmail.com"
+            className="motion-btn inline-flex items-center gap-gutter-xs px-gutter-md py-2 min-h-[42px] rounded bg-neutral-900 border border-neutral-700 text-white font-label text-label-md hover:bg-neutral-800 hover:border-white whitespace-nowrap"
+          >
+            <span className="material-symbols-outlined text-title-md text-white shrink-0" aria-hidden="true">
+              mail
+            </span>
+            <span>senprasenthil@gmail.com</span>
+          </a>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function HomePage() {
   const { user, authReady, login, register } = useAuth();
   const { navigate } = useRouter();
@@ -141,6 +206,8 @@ export function HomePage() {
                   className="w-full aspect-video object-cover motion-zoom-img group-hover:scale-105"
                 />
               </div>
+
+              <StandoutContactCard className="max-w-xl" />
             </section>
 
             {/* Right Side: Front Login / Register Card */}
@@ -592,6 +659,11 @@ export function HomePage() {
               ))}
             </div>
           )}
+        </section>
+
+        {/* Standout Direct Contact Banner */}
+        <section className="max-w-7xl mx-auto px-gutter-md md:px-gutter-lg pb-gutter-xl">
+          <StandoutContactCard />
         </section>
 
         {/* Sell CTA Banner */}
