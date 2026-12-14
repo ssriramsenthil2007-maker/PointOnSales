@@ -1421,6 +1421,19 @@ export function createApiApp(): express.Express {
     res.json({ ok: true });
   });
 
+  app.use('/api', (_req: Request, res: Response) => {
+    res.status(404).json({ error: 'API route not found.' });
+  });
+
+  app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
+    if (req.path.startsWith('/api')) {
+      console.error('API error:', err);
+      res.status(500).json({ error: 'Internal server error.' });
+      return;
+    }
+    next(err);
+  });
+
   return app;
 }
 
